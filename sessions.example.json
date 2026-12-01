@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "sessions": [
+    {
+      "id": "tofu-0930",
+      "name": "手作豆腐體驗",
+      "category": "食農體驗區",
+      "zone": "A",
+      "location": "中學棟一樓・烹飪教室",
+      "description": "講師為禾乃川國產豆製所。",
+      "start": "09:30",
+      "end": "10:30",
+      "capacity": 40,
+      "mode": "registration",
+      "fee": null
+    },
+    {
+      "id": "tofu-1330",
+      "name": "手作豆腐體驗",
+      "category": "食農體驗區",
+      "zone": "A",
+      "location": "中學棟一樓・烹飪教室",
+      "start": "13:30",
+      "end": "14:30",
+      "capacity": 40,
+      "mode": "registration",
+      "fee": null
+    },
+    {
+      "id": "expo-wood",
+      "name": "木雕吊飾手作",
+      "category": "風土博覽會",
+      "zone": "A",
+      "location": "體育館・風土博覽會",
+      "start": "09:30",
+      "end": "10:30",
+      "capacity": 10,
+      "mode": "registration",
+      "fee": null
+    },
+    {
+      "id": "expo-paid-stall",
+      "name": "職人手作自費體驗",
+      "category": "風土博覽會",
+      "zone": "A",
+      "location": "體育館・風土博覽會",
+      "start": "09:30",
+      "end": "14:30",
+      "capacity": 40,
+      "mode": "registration",
+      "paidOnly": true,
+      "fee": null
+    },
+    {
+      "id": "salon-ocean",
+      "name": "海洋永續教育",
+      "category": "創生俱樂部",
+      "zone": "B",
+      "location": "小劇場・創生俱樂部",
+      "start": "09:30",
+      "end": "10:30",
+      "capacity": 50,
+      "mode": "registration",
+      "fee": null
+    },
+    {
+      "id": "culture-amulet",
+      "name": "祈福御守",
+      "category": "新春文化體驗區",
+      "zone": "B",
+      "location": "中庭草地區",
+      "start": "09:30",
+      "end": "14:30",
+      "capacity": 50,
+      "mode": "registration",
+      "fee": null
+    }
+  ]
+}

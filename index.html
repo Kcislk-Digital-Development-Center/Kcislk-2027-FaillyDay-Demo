@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f9f3e8">
+  <title>選擇示範角色｜台味旺得福</title>
+  <link rel="stylesheet" href="styles.css?v=12">
+  <script src="vendor/qrcode.js" defer></script>
+  <script src="vendor/jsQR.js" defer></script>
+  <script src="vendor/jszip.min.js" defer></script>
+  <script src="booking.js?v=7" defer></script>
+  <script src="demo-data.js?v=7" defer></script>
+  <script src="directory-data.js?v=3" defer></script>
+  <script src="meal-roster.js" defer></script>
+  <script src="meal-report.js" defer></script>
+  <script src="app.js?v=15" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到主要內容</a>
+  <header class="site-header">
+    <div class="shell header-row">
+      <a class="brand" href="#home" aria-label="康橋國際學校林口校區，網站首頁">
+        <span class="brand-mark" aria-hidden="true">福</span>
+        <span><strong>康橋國際學校</strong><small>林口校區家庭日</small></span>
+      </a>
+      <nav class="primary-nav" aria-label="主要導覽" data-signed-in hidden>
+        <a href="#home" data-nav="home">首頁</a>
+        <a href="#schedule" data-nav="schedule">活動行程</a>
+        <a href="#directory" data-nav="directory">攤位導覽</a>
+        <a href="#workshops" data-nav="workshops">手作報名</a>
+        <a href="#bookings" data-nav="bookings">我的報名</a>
+      </nav>
+      <button class="button button-outline account-button" id="account-button" type="button" data-action="account" hidden>示範帳號</button>
+    </div>
+  </header>
+
+  <main class="shell main" id="main-content" tabindex="-1"></main>
+
+  <footer class="site-footer">
+    <div class="shell footer-row">
+      <span>2027 林口康橋家庭日 · Demo</span>
+    </div>
+  </footer>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div id="dialog-content"></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
