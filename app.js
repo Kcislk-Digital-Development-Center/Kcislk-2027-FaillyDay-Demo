@@ -7,6 +7,7 @@
   const directoryById = new Map(directory.map(zone => [zone.id, zone]));
   const directoryByLocation = new Map(directory.map(zone => [zone.location, zone]));
   const eventDate = "2027-01-23";
+  const festivalMotion = createFestivalMotion();
   const storageKey = "kcislk-2027-family-day-github-demo-v1";
   const accountKey = storageKey + "-account";
   const taipeiClock = new Intl.DateTimeFormat("en-CA", {
@@ -18,7 +19,7 @@
   });
   const money = new Intl.NumberFormat("zh-TW");
   const pages = {
-    login: "選擇示範角色", home: "首頁", schedule: "活動行程", directory: "攤位導覽", workshops: "手作報名",
+    login: "選擇示範角色", home: "首頁", schedule: "活動行程", directory: "地圖導覽", workshops: "手作報名",
     activity: "活動介紹", bookings: "我的報名", staff: "活動工作人員報到", vendor: "攤位報到", meal: "便當領取"
   };
   const familyPages = new Set(["home", "schedule", "directory", "workshops", "activity", "bookings"]);
@@ -32,6 +33,7 @@
 
   const ui = {
     scheduleGroup: "全部", scheduleDemoEnabled: true, scheduleDemoTime: "10:40", directoryJumpHash: "",
+    directoryMapMode: "depth", directoryMapHash: "",
     staffSession: "", staffCode: "",
     lookupCode: null, staffMessage: "", importPreview: null, importMessage: "", mealCode: "", mealImportRows: null
   };
@@ -42,6 +44,7 @@
   };
   let currentAccount = accountsById.get(readStoredAccount()) ?? null;
   let bookingDialog = null;
+  let directoryMap = null;
   let mealCamera = null;
   let toastTimeout;
 
@@ -57,6 +60,8 @@
     craft: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8.2 8.2 13 13M8.2 15.8 21 3M14 14l.5.5"/>',
     qr: '<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M15 15h2v2h4v4m-6-2v2m6-8h-2m-7 0v2m0 5v1"/>',
     arrow: '<path d="m9 6 6 6-6 6"/>',
+    play: '<path d="m8 5 11 7-11 7Z"/>',
+    pause: '<path d="M9 5v14m6-14v14"/>',
     pin: '<path d="M20 10c0 5-8 10-8 10s-8-5-8-10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2"/>',
     ticket: '<path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V8Z"/><path d="M14 6v2m0 3v2m0 3v2"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -81,6 +86,7 @@
   for (const link of document.querySelectorAll("[data-nav]")) {
     link.insertAdjacentHTML("afterbegin", icon(navIcons[link.dataset.nav]));
   }
+  document.querySelector(".nav-qr").insertAdjacentHTML("afterbegin", icon("qr"));
 
   const workshopCategoryIcons = new Map(Object.entries({
     "風土博覽會": "craft", "食農體驗區": "leaf", "身心紓壓區": "sound",
@@ -101,6 +107,34 @@
   function escapeHtml(value) {
     const replacements = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
     return String(value ?? "").replace(/[&<>"']/g, match => replacements[match]);
+  }
+
+  function createFestivalMotion() {
+    const deviceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    const changes = new EventTarget();
+    let preference;
+    const notify = () => changes.dispatchEvent(new Event("change"));
+    deviceMotion.addEventListener("change", notify);
+    return {
+      get enabled() { return preference ?? !deviceMotion.matches; },
+      toggle() {
+        preference = !this.enabled;
+        notify();
+      },
+      subscribe(listener, options) {
+        changes.addEventListener("change", listener, options);
+      }
+    };
+  }
+
+  function syncHomeFestivalMotion() {
+    const hero = main.querySelector("[data-festival-playing]");
+    if (!hero) return;
+    const button = hero.querySelector('[data-action="toggle-festival"]');
+    const enabled = festivalMotion.enabled;
+    hero.dataset.festivalPlaying = String(enabled);
+    button.setAttribute("aria-pressed", String(enabled));
+    button.title = enabled ? "暫停節慶動畫" : "播放節慶動畫";
   }
 
   function readStoredAccount() {
@@ -190,7 +224,9 @@
   }
 
   function scheduleNow() {
-    return ui.scheduleDemoEnabled ? { date: eventDate, time: ui.scheduleDemoTime } : nowInTaipei();
+    if (!ui.scheduleDemoEnabled) return nowInTaipei();
+    const time = ui.scheduleDemoTime;
+    return { date: eventDate, time, timestamp: Date.parse(eventDate + "T" + time + ":00+08:00") };
   }
 
   function clockMinute(now) {
@@ -223,7 +259,8 @@
     return {
       page: isFamily() && familyPages.has(page) ? page : roles[currentAccount?.role]?.page ?? "login",
       sessionId, pricing: pricing === "free" || pricing === "paid" ? pricing : "",
-      zone: zone === "A" || zone === "B" ? zone : "", category: query.get("category") ?? ""
+      zone: zone === "A" || zone === "B" ? zone : "", category: query.get("category") ?? "",
+      stopId: page === "directory" ? query.get("stop") ?? "" : ""
     };
   }
 
@@ -231,11 +268,12 @@
     return currentRoute().page;
   }
 
-  function catalogHref(page, { sessionId = "", pricing = "", zone = "", category = "" } = {}) {
+  function catalogHref(page, { sessionId = "", pricing = "", zone = "", category = "", stopId = "" } = {}) {
     const query = new URLSearchParams();
     if (pricing) query.set("pricing", pricing);
     if (zone) query.set("zone", zone);
     if (category) query.set("category", category);
+    if (page === "directory" && stopId) query.set("stop", stopId);
     const parameters = query.toString();
     const suffix = parameters ? "?" + parameters : "";
     return escapeHtml("#" + page + (sessionId ? "/" + sessionId : "") + suffix);
@@ -306,22 +344,24 @@
 
   function renderFreePass(quota) {
     const cultureOnly = quota.remainingSessions > 0 && !canUseWorkshopFreeSeat(quota);
-    const label = quota.remainingSessions ? "還可免費報名" : "免費額度已用完";
-    const scope = cultureOnly ? workshopGroupNames.B : (quota.remainingSessions ? "兩類共用・每場 1 席" : "");
+    const count = `<strong>${quota.remainingSessions}</strong> 場`;
+    const label = cultureOnly ? `${workshopGroupNames.B}還可免費 ${count}`
+      : quota.remainingSessions ? `還可免費報名 ${count}` : "免費額度已用完";
     return `<div class="workshop-pass" data-culture-only="${cultureOnly}">
       ${icon(cultureOnly ? "lantern" : "ticket")}
-      <div><span>${label}</span>${scope ? `<small>${scope}</small>` : ""}</div>
-      <div class="workshop-pass-count"><strong>${quota.remainingSessions}</strong> 場</div>
+      <div>${label}${quota.remainingSessions && !cultureOnly ? "<small>兩類共用・每場 1 席</small>" : ""}</div>
     </div>`;
   }
 
   function workshopCollections(state, quota, selected) {
     const culturalSessions = state.sessions.filter(session => session.zone === "B" && session.mode === "registration"
       && bookingRules.pricingFor(session) === "free");
+    const craftFreeEligible = canUseWorkshopFreeSeat(quota);
     const groups = [
       {
         zone: "A", title: workshopGroupNames.A, photo: "workshop-crafts",
-        rule: canUseWorkshopFreeSeat(quota) ? "免費限 1 場・可自費" : "本帳號可自費",
+        rule: craftFreeEligible ? "免費限 1 場" : "",
+        paidRule: craftFreeEligible ? "可自費" : "僅可自費",
         remaining: quota.remainingASeats, capacity: bookingRules.A_FREE_SEAT_LIMIT
       },
       {
@@ -331,42 +371,68 @@
       }
     ];
     return `<nav class="workshop-collections" aria-label="報名類別">
-      ${groups.map(({ zone, title, photo, rule, remaining, capacity }) => `
+      ${groups.map(({ zone, title, photo, rule, paidRule, remaining, capacity }) => `
         <a class="workshop-cover" href="${catalogHref("workshops", { zone })}" data-group="${zone}" aria-current="${zone === selected}">
           <img src="assets/${photo}.webp" alt="" decoding="async">
           <div class="workshop-cover-copy">
             <h2>${title} ${icon("arrow")}</h2>
-            <p><span>免費剩 <strong>${remaining} / ${capacity}</strong> 席</span><span>${rule}</span></p>
+            <p>免費剩 <strong>${remaining} / ${capacity}</strong> 席</p>
+            <p class="workshop-cover-rules">${rule ? `<span>${rule}</span>` : ""}
+              ${paidRule ? `<span class="workshop-paid-label">${paidRule}</span>` : ""}</p>
           </div>
         </a>`).join("")}
     </nav>`;
   }
 
-  function renderNearbySessions(state, now) {
-    const availableSessions = state.sessions.filter(session => session.mode === "registration" && !sessionEnded(session, now));
-    const isEventDay = now.date === eventDate;
-    const firstUpcoming = isEventDay ? availableSessions.findIndex(session => session.start > now.time) : 0;
-    const featured = firstUpcoming > 2
-      ? [...availableSessions.slice(0, 2), availableSessions[firstUpcoming]]
-      : availableSessions.slice(0, 3);
-    const emptyMessage = now.date < eventDate ? "目前尚無可查詢名額的手作場次。" : "目前沒有進行中或接下來的手作場次。";
+  function canPayOnsite(session, now) {
+    return session?.mode === "registration" && bookingRules.pricingFor(session) !== "free"
+      && now.date === eventDate && !sessionEnded(session, now);
+  }
 
+  function currency(amount) {
+    return "NT$" + money.format(amount);
+  }
+
+  function homePlace(session) {
+    const zone = directoryByLocation.get(session.location);
+    const text = icon("pin") + " " + escapeHtml(session.location);
+    return zone ? `<a class="location home-place" href="${directoryHref(zone, "", session.id)}"
+      title="在地圖查看這個場次">${text} ${icon("arrow")}</a>`
+      : `<span class="location home-place">${text}</span>`;
+  }
+
+  function renderNearbyRow({ session, remaining, happening }) {
+    return `<li class="nearby-row">
+      <div class="nearby-time"><time class="slot-time" datetime="${eventDate}T${session.start}:00+08:00">${icon("clock")} ${timeRange(session)}</time>
+        ${happening ? '<span class="nearby-live">進行中</span>' : ""}
+      </div>
+      <div class="nearby-activity">${renderWorkshopVisual(session)}<div>
+        <strong class="nearby-name">${escapeHtml(session.name)}</strong>
+        ${homePlace(session)}</div>
+      </div>
+      <span class="nearby-seats">剩 <strong>${remaining}</strong> 席</span>
+    </li>`;
+  }
+
+  function renderNearbySessions(state, now) {
+    const accountId = currentAccount.id;
+    const quota = bookingRules.freeQuota(state, accountId);
+    const bookedIds = new Set(state.bookings.filter(record => record.accountId === accountId).map(record => record.sessionId));
+    const vacancies = state.sessions
+      .filter(session => session.mode === "registration" && !sessionEnded(session, now) && !bookedIds.has(session.id)
+        && (bookingRules.pricingFor(session) !== "free" || !bookingRules.freeSeatBlockedReason(session, quota)))
+      .map(session => ({
+        session, remaining: bookingRules.remainingSeats(state, session), happening: inProgress(session, now)
+      }))
+      .filter(item => item.remaining > 0);
+    const upcoming = vacancies.filter(item => !item.happening);
+    const ongoing = vacancies.filter(item => item.happening)
+      .sort((left, right) => right.session.start.localeCompare(left.session.start));
+    const featured = [...ongoing.slice(0, upcoming.length ? 2 : 3), ...upcoming].slice(0, 3);
     return `<aside class="nearby-panel" aria-labelledby="nearby-title">
-      <div class="panel-heading"><h2 id="nearby-title">鄰近手作場次</h2><a class="text-link" href="#workshops">全部手作</a></div>
-      ${featured.length ? `<ul class="nearby-list">${featured.map(session => {
-        const remaining = bookingRules.remainingSeats(state, session);
-        const happening = inProgress(session, now);
-        const label = pricingLabel(session);
-        return `<li class="nearby-row">
-          <a class="nearby-activity" href="${catalogHref("activity", { sessionId: session.id })}">${renderWorkshopVisual(session)}
-            <div><div class="nearby-time"><time class="slot-time">${timeRange(session)}</time>
-            ${happening ? '<span class="nearby-live">進行中</span>' : ""}
-            ${label ? `<span class="nearby-pricing">${label}</span>` : ""}</div>
-            <strong class="nearby-name">${escapeHtml(session.name)}</strong></div>
-          </a>
-          ${remaining ? `<span class="nearby-seats">剩 <strong>${remaining}</strong> 席</span>` : '<span class="nearby-full">已額滿</span>'}
-        </li>`;
-      }).join("")}</ul>` : `<p class="empty">${emptyMessage}</p>`}
+      ${homeFestivalHeading("nearby-title", "鄰近可參加場次", "", '<span class="festival-lantern home-panel-lantern"><span></span></span>')}
+      ${featured.length ? `<ul class="nearby-list">${featured.map(renderNearbyRow).join("")}</ul>`
+        : '<p class="empty">目前沒有可參加的鄰近手作場次。</p>'}
     </aside>`;
   }
 
@@ -378,44 +444,64 @@
   }
 
   function renderHome(state) {
-    const now = nowInTaipei();
-    return `<section class="hero" aria-labelledby="hero-title">
+    const now = scheduleNow();
+    const playing = festivalMotion.enabled;
+    return `<section class="hero" aria-labelledby="hero-title" data-festival-playing="${playing}">
       <div class="hero-content">
-        <h1 id="hero-title">台味旺得福</h1>
-        <p class="hero-date"><time datetime="2027-01-23">${icon("calendar")} 2027 年 1 月 23 日（六）</time><span>${icon("pin")} 康橋國際學校林口校區</span></p>
-        <div class="hero-actions">
-          <a class="button button-primary" href="#workshops">${icon("craft")} 手作報名</a>
-          <a class="button button-outline" href="#schedule">${icon("clock")} 全日行程</a>
+        <div class="hero-festival" aria-hidden="true">
+          <div class="hero-pennants"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+          <div class="hero-confetti"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+          <div class="hero-sparkles"><span></span><span></span><span></span></div>
+          <span class="festival-lantern hero-lantern"><span></span></span>
+          <span class="festival-lantern hero-lantern hero-lantern-small"><span></span></span>
         </div>
+        <h1 id="hero-title" aria-label="台味旺得福"><span>台</span><span>味</span><span>旺</span><span>得</span><span>福</span></h1>
+        <p class="hero-date"><time datetime="2027-01-23">${icon("calendar")} 2027 年 1 月 23 日（六）</time><span>${icon("pin")} 康橋國際學校林口校區</span></p>
       </div>
       <div class="poster-panel hero-visual">
         <img class="hero-poster" src="assets/taiwanderful-main-visual-c.jpg" width="1330" height="1880"
           alt="台味旺得福主視覺，朱紅廟門、舞獅與金元寶" fetchpriority="high">
+        <button class="hero-motion-button" type="button" data-action="toggle-festival" aria-label="首頁動畫" aria-pressed="${playing}"
+          title="${playing ? "暫停節慶動畫" : "播放節慶動畫"}">
+          <span class="hero-motion-play">${icon("play")}</span><span class="hero-motion-pause">${icon("pause")}</span>
+        </button>
       </div>
     </section>
+    <div id="home-overview" class="home-dashboard" data-minute="${clockMinute(now)}">${renderHomeOverview(state, now)}</div>
     <div class="quick-links">
       ${quickLink("calendar", "全日行程", "", "#schedule")}
-      ${quickLink("pin", "攤位導覽", "", "#directory")}
+      ${quickLink("pin", pages.directory, "", "#directory")}
       ${quickLink("craft", "手作報名", "", "#workshops")}
       ${quickLink("qr", "我的 QR Code", 'data-action="qr"', "")}
     </div>
-    <section class="timeline-panel home-booking-panel" aria-labelledby="home-bookings-title">
-      <div class="panel-heading"><h2 id="home-bookings-title">我的報名預告</h2><a class="text-link" href="#bookings">查看我的報名</a></div>
-      <div id="home-booking-preview" data-minute="${clockMinute(now)}">${renderBookingPreview(state, now)}</div>
-    </section>
-    <div class="home-bottom" id="home-overview">${renderHomeOverview(state, now)}</div>
     ${dataNote(state)}`;
   }
 
+  function homeFestivalHeading(id, title, link = "", illustration = "") {
+    return `<div class="panel-heading home-festival-heading">
+      <h2 id="${id}"><span class="home-festival-mark" aria-hidden="true">${illustration}</span>${title}</h2>${link}
+    </div>`;
+  }
+
   function renderHomeOverview(state, now) {
-    const upcoming = timeline(state).filter(item => !sessionEnded(item, now)).slice(0, 3);
-    return `
-      <section class="timeline-panel" aria-labelledby="home-schedule-title">
-        <div class="panel-heading"><h2 id="home-schedule-title">${now.date === eventDate ? "現在與接下來" : "行程一覽"}</h2><a class="text-link" href="#schedule">查看全日行程</a></div>
-        ${upcoming.length ? `<ul class="timeline-list">${upcoming.map(item => timelineRow(item, now)).join("")}</ul>`
-          : '<p class="empty">家庭日活動已結束。</p>'}
+    return `<div class="home-clock">
+        <a class="home-clock-link" href="#schedule">${icon("clock")} ${ui.scheduleDemoEnabled ? "模擬時間" : "台北時間"}
+          <time datetime="${clockMinute(now)}:00+08:00">${now.time}</time></a>
+      </div>
+      <section class="timeline-panel home-booking-panel" aria-labelledby="home-bookings-title">
+        ${homeFestivalHeading("home-bookings-title", "我的場次", '<a class="text-link" href="#bookings">查看我的報名</a>')}
+        ${renderBookingPreview(state, now)}
       </section>
-      ${renderNearbySessions(state, now)}`;
+      ${renderNearbySessions(state, now)}
+      <section class="timeline-panel" id="home-schedule" aria-labelledby="home-schedule-title">${renderHomeSchedule(state, now)}</section>`;
+  }
+
+  function renderHomeSchedule(state, now) {
+    const upcoming = timeline(state).filter(item => !sessionEnded(item, now)).slice(0, 3);
+    return `${homeFestivalHeading("home-schedule-title", now.date === eventDate ? "現在與接下來" : "行程一覽",
+      '<a class="text-link" href="#schedule">查看全日行程</a>', directoryLandmark(0))}
+      ${upcoming.length ? `<ul class="timeline-list">${upcoming.map(item => timelineRow(item, now)).join("")}</ul>`
+        : '<p class="empty">家庭日活動已結束。</p>'}`;
   }
 
   function renderCountdown(session, now) {
@@ -429,21 +515,29 @@
     const units = [[days, "天", "天"], [hours, "時", "小時"], [minutes, "分", "分鐘"]].filter(([value]) => value > 0);
     const label = units.map(([value, , longUnit]) => value + " " + longUnit).join(" ") + "後開始";
     return `<strong class="countdown-display" aria-label="${label}">${icon("clock")}
-      ${units.map(([value, unit]) => `<span>${value}<small>${unit}</small></span>`).join("")}</strong>`;
+      ${units.map(([value, unit]) => `<span>${value}<small>${unit}</small></span>`).join("")}
+      <small class="countdown-suffix">後開始</small></strong>`;
   }
 
   function renderBookingPreview(state, now) {
-    const sessions = accountBookings(state).map(({ session }) => session)
-      .filter(session => session.mode !== "archived" && !sessionEnded(session, now));
-    if (!sessions.length) return '<p class="empty">目前沒有接下來的報名場次。</p>';
-
-    return `<ul class="booking-preview-list">${sessions.map(session => `<li class="booking-preview-row">
-      <a class="booking-preview-subject" href="${catalogHref("activity", { sessionId: session.id })}">
-        ${renderWorkshopVisual(session)}<div><strong>${escapeHtml(session.name)}</strong>
-        <p class="location">${icon("pin")} ${escapeHtml(session.location)}</p></div></a>
-      <div class="booking-preview-time">${renderCountdown(session, now)}
-        <time datetime="${eventDate}T${session.start}:00+08:00">${escapeHtml(session.start)} 開始</time></div>
-    </li>`).join("")}</ul>`;
+    const records = accountBookings(state).filter(({ session }) => session.mode !== "archived");
+    if (!records.length) return '<p class="empty">目前沒有已報名的手作場次。</p>';
+    const upcoming = records.filter(({ session }) => !sessionEnded(session, now));
+    const featured = upcoming.length ? upcoming.slice(0, 2) : records.slice(-1);
+    return `<ul class="booking-preview-list">${featured.map(({ session, record }) => {
+      const status = record.checkedIn >= record.seats ? '<strong class="booking-preview-status">已報到</strong>'
+        : sessionEnded(session, now) ? '<span class="booking-preview-status">已結束</span>' : renderCountdown(session, now);
+      return `<li class="booking-preview-row">
+        <div class="booking-preview-time">
+          <time datetime="${eventDate}T${session.start}:00+08:00">${timeRange(session)}</time>
+          ${status}
+        </div>
+        <div class="booking-preview-subject">${renderWorkshopVisual(session)}<div>
+          <a class="booking-preview-name" href="${catalogHref("activity", { sessionId: session.id })}">${escapeHtml(session.name)}</a>
+          ${homePlace(session)}</div>
+        </div>
+      </li>`;
+    }).join("")}</ul>`;
   }
 
   function filterButtons(options, activeValue, action, label) {
@@ -453,29 +547,143 @@
     </div>`;
   }
 
-  function directoryHref(zone, category = "") {
-    return catalogHref("directory", { sessionId: zone.id, category });
+  function directoryHref(zone, category = "", stopId = "") {
+    return catalogHref("directory", { sessionId: zone.id, category, stopId });
   }
 
-  function renderDirectoryMap(selectedZone) {
-    const regions = mapRegions.map(([zoneId, polygon]) => ({ zone: directoryById.get(zoneId), polygon }));
-    return `<section class="directory-map" id="directory-map" tabindex="-1" aria-labelledby="directory-map-title">
-      <h2 id="directory-map-title">${icon("pin")} 活動場域圖</h2>
-      <p class="directory-map-hint">點選區域看攤位</p>
-      <div class="directory-map-layout">
-        <div class="directory-map-figure">
-          <img src="assets/directory/venue-map.webp" alt="康橋林口校區家庭日的七個活動區域" width="1274" height="932">
-          <span class="directory-map-club-label" aria-hidden="true">④ ${escapeHtml(directoryById.get("club").title)}</span>
-          ${regions.map(({ zone, polygon }, index) => `<a class="directory-map-area" data-action="directory-zone"
-            href="${directoryHref(zone)}" style="--map-area: polygon(${polygon})"
-            aria-label="地圖 ${index + 1}：${escapeHtml(zone.title)}"${zone.id === selectedZone.id ? ' aria-current="location"' : ""}></a>`).join("")}
+  function directoryNextStop(state, route) {
+    if (!route.stopId) return null;
+    return state.sessions.find(session => session.id === route.stopId && directoryByLocation.get(session.location)?.id === route.sessionId) ?? null;
+  }
+
+  function renderDirectoryStop(state, session, now) {
+    if (!session) return "";
+    const remaining = bookingRules.remainingSeats(state, session);
+    const ended = sessionEnded(session, now);
+    const status = ended ? "已結束" : inProgress(session, now) ? "進行中" : "";
+    return `<section class="directory-stop" aria-labelledby="directory-stop-title">
+      <div class="directory-stop-summary">
+        <span class="directory-stop-icon">${icon("pin")}</span>
+        <div>
+          <div class="directory-stop-label">${ended ? "場次導覽" : "下一站"} ${status ? `<span class="directory-stop-status">${status}</span>` : ""}</div>
+          <h3 id="directory-stop-title">${escapeHtml(session.name)}</h3>
         </div>
-        <nav class="directory-venues" aria-label="場地導覽">
-          ${regions.map(({ zone }, index) => `<a href="${directoryHref(zone)}" data-action="directory-zone"${zone.id === selectedZone.id ? ' aria-current="page"' : ""}>
-            <span class="directory-venue-number" aria-hidden="true">${index + 1}</span>${escapeHtml(zone.title)}</a>`).join("")}
-        </nav>
       </div>
+      <dl class="directory-stop-facts">
+        <div class="directory-stop-place"><dt>場地</dt><dd>${escapeHtml(session.location)}</dd></div>
+        <div><dt>${icon("clock")} 時間</dt><dd><time datetime="${eventDate}T${session.start}:00+08:00">${timeRange(session)}</time></dd></div>
+        <div><dt>${icon("ticket")} 剩餘席次</dt><dd class="directory-stop-seats"><strong>${remaining}</strong> 席</dd></div>
+      </dl>
     </section>`;
+  }
+
+  function directoryLandmark(index, extraClass = "") {
+    const x = index % 3 * 50;
+    const y = Math.floor(index / 3) * 50;
+    return `<span class="directory-map-sprite ${extraClass}" style="--sprite-x:${x}%;--sprite-y:${y}%" aria-hidden="true"></span>`;
+  }
+
+  function renderDirectoryMap(state, nextStop) {
+    const regions = mapRegions.map(([zoneId, polygon, label]) => ({ zone: directoryById.get(zoneId), polygon, label }));
+    const now = scheduleNow();
+    return `<section class="directory-map" id="directory-map" tabindex="-1" aria-label="家庭日場域圖">
+      <div class="directory-map-canvas">
+        <div class="directory-map-toolbar">
+          <h2>校園場域圖</h2>
+          <div class="directory-map-modes" role="group" aria-label="地圖視角">
+            <button class="button button-outline button-small" type="button" data-map-view="depth" aria-label="3D 地圖">3D</button>
+            <button class="button button-outline button-small" type="button" data-map-view="top" hidden>俯視</button>
+            <button class="button button-outline button-small" type="button" data-map-view="flat">平面圖</button>
+          </div>
+        </div>
+        <div id="directory-next-stop" data-minute="${clockMinute(now)}" ${nextStop ? "" : "hidden"}>${renderDirectoryStop(state, nextStop, now)}</div>
+        <div class="directory-map-stage" role="group" aria-label="家庭日校園地圖">
+          <div class="directory-map-view">
+            <div class="directory-map-plane">
+              <div class="directory-map-figure">
+                <div class="directory-map-layer" data-map-layer="depth">
+                  <img src="assets/directory/venue-map-3d.webp" alt="依林口康橋原場域圖製作的立體校園示意圖" width="1274" height="932">
+                  <div class="directory-map-leaders" aria-hidden="true">
+                    ${regions.map(({ zone }) => `<span class="directory-scene-leader" data-map-leader="${zone.id}"></span>`).join("")}
+                  </div>
+                  <div class="directory-map-annotations">
+                    ${regions.map(({ zone, label }, index) => `<button class="directory-scene-marker" type="button"
+                      data-map-area="${zone.id}" style="left:${label[0]}%;top:${label[1]}%">
+                      <span class="directory-scene-art" aria-hidden="true">
+                        ${directoryLandmark(index)}<span class="directory-scene-number">${index + 1}</span>
+                      </span>
+                      <span class="directory-scene-label">${escapeHtml(zone.title)}</span>
+                    </button>`).join("")}
+                  </div>
+                </div>
+                <div class="directory-map-layer" data-map-layer="flat" hidden>
+                  <img src="assets/directory/venue-map.webp" alt="康橋林口校區家庭日的原始空拍場域圖" width="1274" height="932">
+                  <span class="directory-map-club-label" aria-hidden="true">④ ${escapeHtml(directoryById.get("club").title)}</span>
+                  <div class="directory-map-hotspots">
+                    ${regions.map(({ zone, polygon }, index) => `<button class="directory-map-area" type="button"
+                      data-map-area="${zone.id}" style="--map-area: polygon(${polygon})"
+                      aria-label="地圖區域 ${index + 1} ${escapeHtml(zone.title)}"></button>`).join("")}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="directory-map-model" hidden>
+            <canvas tabindex="0" aria-label="3D 校園模型。方向鍵平移，按住 Shift 加方向鍵旋轉。"></canvas>
+            <div class="directory-model-leaders" aria-hidden="true">
+              ${regions.map(({ zone }) => `<span class="directory-model-leader" data-model-leader="${zone.id}" hidden></span>`).join("")}
+            </div>
+            <div class="directory-model-labels">
+              ${regions.map(({ zone }, index) => `<button class="directory-model-label" data-model-label data-map-area="${zone.id}" data-label-visible="false" type="button">
+                <span class="directory-venue-number" aria-hidden="true">${index + 1}</span>${escapeHtml(zone.title)}
+              </button>`).join("")}
+            </div>
+          </div>
+        </div>
+        <div class="directory-map-footer">
+          <div class="directory-map-guidance">
+            <span class="directory-map-hint" data-image-hint>拖曳移動・雙指縮放</span>
+            <span class="directory-map-hint" data-model-hint hidden>
+              <span class="directory-map-mouse-hint">拖曳旋轉・右鍵平移・滾輪縮放</span>
+              <span class="directory-map-touch-hint">單指旋轉・雙指平移、縮放</span>
+            </span>
+            <span class="directory-map-hint" data-plan-hint hidden>原圖方向・拖曳平移</span>
+            <span class="directory-map-status" data-model-status role="status"></span>
+          </div>
+          <div class="directory-map-tools">
+            <button class="button button-quiet button-small directory-effects" type="button" data-map-effects aria-label="地圖動畫" aria-pressed="false" hidden>
+              <span data-effects-play>${icon("play")}</span><span data-effects-pause hidden>${icon("pause")}</span> 動畫
+            </button>
+            <div class="directory-map-controls" role="group" aria-label="地圖縮放">
+              <button class="button button-quiet button-small" type="button" data-map-control="reset">全圖</button>
+              <button class="button button-quiet button-small" type="button" data-map-control="out" aria-label="縮小">−</button>
+              <button class="button button-quiet button-small" type="button" data-map-control="in" aria-label="放大">＋</button>
+            </div>
+          </div>
+        </div>
+        <button class="text-link directory-map-return" type="button" data-map-details data-action="directory-details" hidden>查看攤位與活動 ${icon("arrow")}</button>
+      </div>
+      <details class="directory-area-list">
+        <summary>依區域查看</summary>
+        <nav class="directory-venues" aria-label="活動區域">
+          ${regions.map(({ zone }, index) => `<a href="${directoryHref(zone)}" data-map-area="${zone.id}">
+            <span class="directory-venue-number" aria-hidden="true">${index + 1}</span>${escapeHtml(zone.title)}
+          </a>`).join("")}
+        </nav>
+      </details>
+    </section>`;
+  }
+
+  function selectDirectoryArea(id) {
+    const zone = directoryById.get(id);
+    const target = zone ? directoryHref(zone) : "#directory";
+    const route = currentRoute();
+    if (location.hash === target || (zone && route.stopId && route.sessionId === id)) {
+      directoryMap.setArea(zone?.id ?? "", true);
+      return;
+    }
+    ui.directoryMapHash = target;
+    location.hash = target;
   }
 
   function focusDirectorySection(id) {
@@ -511,9 +719,16 @@
     return { title: zone.id === "club" ? "食農沙龍" : "體驗內容", entries: [...courses.values()] };
   }
 
-  function renderDirectory(state) {
+  function renderDirectory(state, nextStop) {
+    return `<div class="directory-page">${pageHeading(pages.directory, "", "pin")}
+      ${renderDirectoryMap(state, nextStop)}<div id="directory-details">${renderDirectoryDetails(state)}</div>
+    </div>`;
+  }
+
+  function renderDirectoryDetails(state) {
     const route = currentRoute();
-    const zone = directoryById.get(route.sessionId) ?? directory[0];
+    const zone = directoryById.get(route.sessionId);
+    if (!zone) return "";
     const sections = [...(zone.sections ?? [])];
     const courses = zone.courseCategory ? directoryCourses(zone, state) : null;
     const sessionIds = new Map(courses?.entries.map(entry => [entry.name, entry.sessionId]));
@@ -523,17 +738,20 @@
     const categories = zone.id === "market" ? sections.map(section => section.title) : [];
     const category = categories.includes(route.category) ? route.category : "";
     const visibleSections = category ? sections.filter(section => section.title === category) : sections;
-    return `${pageHeading("攤位導覽", "", "pin")}
-      ${renderDirectoryMap(zone)}
+    const landmarkIndex = mapRegions.findIndex(([id]) => id === zone.id);
+    return `
       <section class="directory-overview" id="directory-zone" tabindex="-1" aria-labelledby="directory-zone-title">
-        <div>
-          <h2 id="directory-zone-title">${escapeHtml(zone.title)}</h2>
-          <p class="directory-meta"><span class="location">${icon("pin")}${escapeHtml(zone.location)}</span>${zone.hours ? `<span>${icon("clock")} ${escapeHtml(zone.hours)}</span>` : ""}</p>
-          <p>${escapeHtml(zone.description)}</p>
-          ${zone.notice ? `<p class="directory-notice">${escapeHtml(zone.notice)}</p>` : ""}
+        <div class="directory-overview-content">
+          ${directoryLandmark(landmarkIndex, "directory-overview-art")}
+          <div>
+            <h2 id="directory-zone-title">${escapeHtml(zone.title)}</h2>
+            <p class="directory-meta"><span class="location">${icon("pin")}${escapeHtml(zone.location)}</span>${zone.hours ? `<span>${icon("clock")} ${escapeHtml(zone.hours)}</span>` : ""}</p>
+            <p>${escapeHtml(zone.description)}</p>
+            ${zone.notice ? `<p class="directory-notice">${escapeHtml(zone.notice)}</p>` : ""}
+          </div>
         </div>
         <div class="directory-actions">
-          <button class="text-link directory-map-return" type="button" data-action="directory-map">${icon("pin")} 回場域圖</button>
+          <button class="text-link directory-map-return" type="button" data-action="directory-map">${icon("pin")} 回地圖</button>
           ${zone.courseCategory
           ? `<a class="button button-outline" href="${catalogHref("workshops", { category: zone.courseCategory })}">${icon("craft")} 場次與報名</a>`
           : `<a class="button button-outline" href="#schedule">${icon("calendar")} 全日行程</a>`}
@@ -591,9 +809,15 @@
     </div>
     <div class="schedule-current-content">
       <h2 id="current-activities-title">目前進行的活動</h2>
-      ${active.length ? `<ul class="current-activities">${active.map(item => `<li>${renderWorkshopVisual(item)}
-        <div><strong>${escapeHtml(item.name)}</strong><span class="current-activity-place">${icon("pin")} ${escapeHtml(item.location)}</span>
-        <time>${timeRange(item)}</time></div></li>`).join("")}</ul>`
+      ${active.length ? `<ul class="current-activities">${active.map(item => {
+        const zone = directoryByLocation.get(item.location);
+        const content = `${renderWorkshopVisual(item)}<div>
+          <strong>${escapeHtml(item.name)}</strong>
+          <span class="current-activity-place">${icon("pin")} ${escapeHtml(item.location)}</span>
+          <time>${timeRange(item)}</time></div>`;
+        return `<li>${zone ? `<a class="current-activity-card" href="${directoryHref(zone)}">${content}</a>`
+          : `<div class="current-activity-card">${content}</div>`}</li>`;
+      }).join("")}</ul>`
         : `<p>${escapeHtml(message)}</p>`}
       ${next ? `<p class="schedule-next">${icon("arrow")} <strong>${escapeHtml(next.start)}</strong> ${escapeHtml(next.name)} · ${escapeHtml(next.location)}</p>` : ""}
     </div>`;
@@ -657,7 +881,7 @@
             ${columns.map(column => {
               const zone = directoryByLocation.get(column.location);
               const name = escapeHtml(column.location);
-              return `<th scope="col">${zone ? `<a href="${directoryHref(zone)}" data-action="directory-zone">${name}</a>` : name}</th>`;
+              return `<th scope="col">${zone ? `<a href="${directoryHref(zone)}">${name}</a>` : name}</th>`;
             }).join("")}
           </tr></thead>
           <tbody>${bands.map((band, index) => `<tr ${timetableTimeAttributes(band, now)}>
@@ -738,8 +962,8 @@
   function workshopSlot(state, session, now, quota, pricing = "") {
     const record = bookingRules.getBooking(state, currentAccount.id, session.id);
     const { booked, free, paid, remaining } = bookingRules.seatCounts(state, session);
-    const split = session.zone === "A" && booked ? `（免費 ${free}、自費 ${paid}）` : "";
-    const counts = { remaining, capacity: session.capacity, booked, split };
+    const seatSplit = session.zone === "A" && booked ? { free, paid } : null;
+    const counts = { remaining, capacity: session.capacity, booked, seatSplit };
     if (record) return { ...counts, note: record.seats < booked ? `本帳號 ${record.seats} 位` : "", button: '<a class="button button-quiet button-small" href="#bookings">查看報名</a>' };
     if (sessionEnded(session, now)) return { ...counts, note: "已結束", button: "" };
     if (session.mode === "walk-in") return { text: "現場參加 · 本場 " + session.capacity + " 席", button: "" };
@@ -798,7 +1022,7 @@
     visibleGroups.sort((first, second) => (first.activity.zone || "Z").localeCompare(second.activity.zone || "Z"));
     const cards = visibleGroups.map(({ activity, slots }, index) => {
       const introduction = catalogHref("activity", { sessionId: activity.id, pricing: route.pricing, category, zone });
-      return `<section class="workshop-card" style="--reveal-delay:${Math.min(index, 4) * 42}ms">
+      return `<section class="workshop-card" data-group="${escapeHtml(activity.zone)}" style="--reveal-delay:${Math.min(index, 4) * 42}ms">
         <div class="workshop-card-overview">
           ${renderWorkshopVisual(activity)}
           <div class="workshop-intro">
@@ -831,10 +1055,12 @@
 
   function workshopSlotStatus(slot) {
     if (!slot.capacity) return `<span class="slot-status">${escapeHtml(slot.text)}</span>`;
+    const split = slot.seatSplit
+      ? `<span class="slot-seat-split"><span>免費 ${escapeHtml(slot.seatSplit.free)}</span><span>自費 ${escapeHtml(slot.seatSplit.paid)}</span></span>` : "";
     return `<div class="slot-status">
       <span class="slot-count">${icon("people")}<span>剩 <strong>${slot.remaining}</strong> / ${slot.capacity} 席</span></span>
       ${renderMeter(slot.remaining, slot.capacity)}
-      ${slot.booked ? `<small>已報名 ${slot.booked} 位${escapeHtml(slot.split)}</small>` : ""}
+      ${slot.booked ? `<small class="slot-booked"><span>已報名 ${slot.booked} 位</span>${split}</small>` : ""}
       ${slot.note ? `<small class="slot-note">${escapeHtml(slot.note)}</small>` : ""}
     </div>`;
   }
@@ -882,7 +1108,7 @@
 
   function paidLabel(count, fee) {
     if (!count) return "0 位";
-    return fee === null ? count + " 位 · 金額待廠商確認" : count + " 位 · NT$" + money.format(count * fee);
+    return fee == null ? count + " 位 · 金額待廠商確認" : count + " 位 · " + currency(count * fee);
   }
 
   function renderBookings(state) {
@@ -908,10 +1134,17 @@
           <dl class="booking-facts">
             <div><dt>${icon("people")} 已報名</dt><dd>${record.seats} 位</dd></div>
             <div><dt>${icon("ticket")} 免費</dt><dd>${record.freeSeats} 位</dd></div>
-            <div><dt>自費</dt><dd>${paidLabel(record.paidSeats, record.fee)}</dd></div>
+            <div><dt>自費</dt><dd>${paidLabel(record.paidSeats, record.fee)}
+              ${record.paidOnsite ? '<small class="onsite-receipt">已現場付款</small>' : ""}</dd></div>
             <div><dt>${icon("check")} 已報到</dt><dd>${record.checkedIn} / ${record.seats} 位
               ${renderMeter(record.checkedIn, record.seats)}</dd></div>
           </dl>
+          <div class="booking-change">
+            ${record.checkedIn > 0
+              ? '<p class="booking-change-note">已有報到，無法取消或更改</p>'
+              : `<button class="button button-outline button-small" type="button" data-action="cancel-booking"
+                data-session="${escapeHtml(session.id)}" aria-label="取消或更改報名，${escapeHtml(session.name)}">取消或更改報名</button>`}
+          </div>
         </article>`).join("")}</div>`
       : '<div class="empty-panel"><p>目前沒有手作報名。</p><a class="button button-primary" href="#workshops">看手作場次</a></div>');
   }
@@ -923,7 +1156,14 @@
 
     const session = state.sessions.find(item => item.id === ui.staffSession);
     const record = session && bookingRules.getBooking(state, account.id, session.id);
-    if (session && !record) return '<p class="inline-error" role="alert">此帳號沒有這一場的報名紀錄。</p>';
+    if (session && !record) {
+      if (canPayOnsite(session, scheduleNow())) {
+        const remaining = bookingRules.remainingSeats(state, session);
+        if (remaining > 0) return renderOnsiteCheckin(account, session, remaining);
+        return '<p class="inline-error" role="alert">此場次已額滿，無法現場加報。</p>';
+      }
+      return '<p class="inline-error" role="alert">此帳號沒有這一場的報名紀錄。</p>';
+    }
 
     const done = session ? record.checkedIn >= record.seats : state.entrance.includes(account.id);
     const remaining = record ? record.seats - record.checkedIn : 0;
@@ -933,12 +1173,68 @@
         <h2><span class="page-icon">${icon("people")}</span>${escapeHtml(account.name)}</h2>
         ${record ? `<p>已報名 <strong>${record.seats} 位</strong> · 已報到 <strong>${record.checkedIn} 位</strong></p>
           ${renderMeter(record.checkedIn, record.seats)}` : ""}
+        ${record?.paidOnsite ? `<p class="onsite-receipt">現場已收 ${currency(record.fee * record.paidSeats)}</p>` : ""}
       </div>
       ${done ? `<p class="success-text">${icon("check")} ${message}</p>` : `<form id="confirm-checkin" class="confirm-checkin">
         ${record ? `<label>本次報到人數<input id="checkin-count" type="number" value="${remaining}" min="1" max="${remaining}" required></label>` : ""}
         <button class="button button-primary" type="submit">${icon("check")} 確認報到</button>
       </form>`}
     </div>`;
+  }
+
+  function renderOnsiteCheckin(account, session, remaining) {
+    const fee = session.fee ?? null;
+    return `<div class="checkin-result onsite-result">
+      <div><p class="category-label">現場自費報到</p><h2>${escapeHtml(account.name)}</h2>
+        <p>${escapeHtml(session.name)} · ${timeRange(session)} · 剩 <strong>${remaining} 席</strong></p>
+      </div>
+      <form class="onsite-form" id="onsite-checkin" data-fee="${fee ?? ""}">
+        <label>參加人數<input name="seats" type="number" min="1" max="${remaining}" step="1" value="1" required></label>
+        <label>每人費用（NT$）<input name="unitFee" type="number" min="1" step="1" value="${fee ?? ""}"
+          ${fee !== null ? "readonly" : 'placeholder="輸入現場確認金額" required'}></label>
+        <p class="onsite-total">本次應收 <output name="total">${fee === null ? "待輸入" : currency(fee)}</output></p>
+        <button class="button button-primary" type="submit"${fee === null ? " disabled" : ""}>${icon("check")} 確認收費並報到</button>
+      </form>
+    </div>`;
+  }
+
+  function updateOnsiteTotal(form) {
+    const { seats, unitFee, total } = form.elements;
+    const amount = seats.valueAsNumber * unitFee.valueAsNumber;
+    const valid = seats.validity.valid && unitFee.validity.valid && Number.isSafeInteger(amount);
+    total.value = valid ? currency(amount) : "待確認";
+    form.querySelector('button[type="submit"]').disabled = !valid || form.dataset.submitting === "true";
+  }
+
+  async function confirmOnsiteCheckin(form) {
+    if (form.dataset.submitting === "true") return;
+    const staff = currentAccount;
+    const sessionId = ui.staffSession;
+    const lookupCode = ui.lookupCode;
+    const account = demo.accounts.find(item => item.code === lookupCode);
+    if (!sessionId || !account) return;
+    const seats = form.elements.seats.valueAsNumber;
+    const unitFee = form.elements.unitFee.valueAsNumber;
+    const expectedFee = form.dataset.fee ? Number(form.dataset.fee) : null;
+    const isCurrent = () => currentAccount === staff && ui.staffSession === sessionId && ui.lookupCode === lookupCode;
+    form.dataset.submitting = "true";
+    form.querySelector('button[type="submit"]').disabled = true;
+    try {
+      await updateState(state => {
+        if (!isCurrent() || !form.isConnected || !canCheckInSession(state, sessionId)) {
+          throw new Error("報到資料已更新，請重新確認場次和家庭。");
+        }
+        const session = state.sessions.find(item => item.id === sessionId);
+        if (!canPayOnsite(session, scheduleNow())) throw new Error("此場次目前無法現場自費報到。");
+        return bookingRules.reserveOnsitePaid(state, account.id, sessionId, { seats, unitFee, expectedFee });
+      });
+      if (!isCurrent()) return;
+      ui.staffMessage = `已收 ${currency(unitFee * seats)}，${seats} 位已報到。`;
+    } catch (error) {
+      if (!isCurrent()) return;
+      ui.staffMessage = error.message;
+    }
+    render();
   }
 
   function renderImport(state) {
@@ -1146,6 +1442,10 @@
   function render() {
     stopMealCamera();
     const page = currentPage();
+    if (page !== "directory" && directoryMap) {
+      directoryMap.destroy();
+      directoryMap = null;
+    }
     const showLogin = page === "login";
     for (const control of signedInControls) control.hidden = !isFamily();
     accountButton.hidden = showLogin;
@@ -1157,7 +1457,7 @@
 
     const state = readState();
     const renderPage = {
-      home: renderHome, schedule: renderSchedule, directory: renderDirectory,
+      home: renderHome, schedule: renderSchedule,
       workshops: renderWorkshops, activity: renderActivity, bookings: renderBookings,
       staff: renderStaff, vendor: renderStaff, meal: renderMeal
     };
@@ -1168,6 +1468,29 @@
       else item.removeAttribute("aria-current");
     }
     accountButton.textContent = currentAccount.name;
+    if (page === "directory") {
+      const route = currentRoute();
+      const requestedArea = route.sessionId;
+      const areaId = directoryById.has(requestedArea) ? requestedArea : "";
+      const nextStop = directoryNextStop(state, route);
+      if (directoryMap) {
+        const panel = main.querySelector("#directory-next-stop");
+        const now = scheduleNow();
+        panel.hidden = !nextStop;
+        panel.dataset.minute = clockMinute(now);
+        panel.innerHTML = renderDirectoryStop(state, nextStop, now);
+        main.querySelector("#directory-details").innerHTML = renderDirectoryDetails(state);
+        directoryMap.setArea(areaId);
+      } else {
+        main.innerHTML = renderDirectory(state, nextStop);
+        directoryMap = window.FamilyDayMap.create(main.querySelector("#directory-map"), mapRegions, {
+          areaId, mode: nextStop ? "depth" : ui.directoryMapMode, arrivalFocus: Boolean(nextStop), festivalMotion,
+          onSelect: selectDirectoryArea,
+          onModeChange: mode => { ui.directoryMapMode = mode; }
+        });
+      }
+      return;
+    }
     main.innerHTML = renderPage[page](state);
     if (page === "schedule") updateTimetableLine();
   }
@@ -1279,6 +1602,71 @@
       <button class="button button-primary" id="book-submit" type="submit">確認報名</button>
     </form>`);
     refreshQuote();
+  }
+
+  function showBookingCancellation(sessionId) {
+    if (!isFamily() || currentPage() !== "bookings") return;
+    const state = readState();
+    const session = state.sessions.find(item => item.id === sessionId);
+    const booking = bookingRules.getBooking(state, currentAccount.id, sessionId);
+    if (!session || !booking || booking.checkedIn > 0) {
+      render();
+      return showToast("這筆報名狀態已更新，請重新確認。");
+    }
+
+    const freeSeats = booking.freeSeats ?? 0;
+    const paidSeats = booking.paidSeats ?? (booking.seats - freeSeats);
+    const seatDetails = [
+      freeSeats ? `免費 ${freeSeats} 位` : "",
+      paidSeats ? `自費 ${paidSeats} 位` : ""
+    ].filter(Boolean).join("・");
+    const cancellationNote = session.mode === "archived"
+      ? "確認後會取消這筆舊版報名。"
+      : `取消後會釋出這筆報名的 ${booking.seats} 席。${freeSeats ? "這場使用的免費額度也會歸還。" : ""}`;
+    showDialog("取消或更改報名", `<form id="cancel-booking-form" class="dialog-form"
+        data-session="${escapeHtml(sessionId)}" data-booking-id="${escapeHtml(booking.bookingId)}">
+      <div class="booking-context"><strong>${escapeHtml(session.name)}</strong>
+        <span>${timeRange(session)} · ${escapeHtml(session.location)}</span>
+        <span>共 ${escapeHtml(booking.seats)} 位 · ${escapeHtml(seatDetails)}</span></div>
+      <p>${escapeHtml(cancellationNote)}</p>
+      <p class="inline-error" id="cancel-booking-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-outline" type="button" data-action="close-dialog" autofocus>保留報名</button>
+        <button class="button button-outline button-danger" type="submit" value="cancel">只取消報名</button>
+        <button class="button button-primary" type="submit" value="reselect">取消並重選</button>
+      </div>
+    </form>`);
+  }
+
+  async function confirmBookingCancellation(form, reselect) {
+    const family = currentAccount;
+    const { session, bookingId } = form.dataset;
+    const expectedId = bookingId ? Number(bookingId) : undefined;
+    const buttons = [...form.querySelectorAll('button[type="submit"]')];
+    for (const button of buttons) button.disabled = true;
+    try {
+      await updateState(state => {
+        if (currentAccount !== family || !form.isConnected || !dialog.open || currentPage() !== "bookings") {
+          throw new Error("請重新確認取消報名。");
+        }
+        return bookingRules.cancel(state, family.id, session, expectedId);
+      });
+      if (currentAccount !== family || !form.isConnected || !dialog.open) return;
+      dialog.close();
+      if (reselect) {
+        location.hash = "workshops";
+      } else {
+        render();
+        main.focus({ preventScroll: true });
+      }
+      showToast("已取消報名。");
+    } catch (error) {
+      if (currentAccount === family && form.isConnected && dialog.open) {
+        fieldError("cancel-booking-error", error.message);
+      }
+    } finally {
+      for (const button of buttons) button.disabled = false;
+    }
   }
 
   function refreshQuote() {
@@ -1583,6 +1971,7 @@
       case "close-dialog": dialog.close(); break;
       case "logout": openDemoAccount(null); break;
       case "qr": showQr(); break;
+      case "toggle-festival": festivalMotion.toggle(); break;
       case "meal-camera": await toggleMealCamera(button); break;
       case "apply-meal-import": await applyMealRoster(button); break;
       case "export-meal-report": await exportMealReport(button); break;
@@ -1592,8 +1981,12 @@
         break;
       }
       case "book": showBooking(session, button.dataset.payment === "paid"); break;
+      case "cancel-booking": showBookingCancellation(session); break;
       case "directory-map":
         focusDirectorySection("directory-map");
+        break;
+      case "directory-details":
+        focusDirectorySection("directory-zone");
         break;
       case "directory-zone":
         if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) break;
@@ -1618,6 +2011,14 @@
           scroller.scrollTop = line.offsetTop - headerHeight - bodyHeight * 0.3;
           scroller.focus({ preventScroll: true });
           scroller.scrollIntoView({ block: "start", inline: "nearest" });
+          if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            line.getAnimations().forEach(animation => animation.cancel());
+            line.animate([
+              { boxShadow: "0 1px var(--on-color)" },
+              { boxShadow: "0 0 0 4px var(--timeline-glow)" },
+              { boxShadow: "0 1px var(--on-color)" }
+            ], { duration: 800, easing: "ease-out" });
+          }
         }
         break;
       }
@@ -1651,8 +2052,17 @@
 
   async function handleSubmit(event) {
     const form = event.target;
-    if (!["booking-form", "lookup-form", "confirm-checkin", "meal-lookup", "confirm-meal"].includes(form.id)) return;
+    if (!["booking-form", "cancel-booking-form", "lookup-form", "onsite-checkin", "confirm-checkin", "meal-lookup", "confirm-meal"].includes(form.id)) return;
     event.preventDefault();
+
+    if (form.id === "cancel-booking-form") {
+      const choice = event.submitter?.value;
+      if ((choice === "cancel" || choice === "reselect") && isFamily() && currentPage() === "bookings"
+          && dialog.open && dialog.contains(form)) {
+        await confirmBookingCancellation(form, choice === "reselect");
+      }
+      return;
+    }
 
     if (form.id === "meal-lookup" || form.id === "confirm-meal") {
       if (!isMealStaff() || currentPage() !== "meal" || !main.contains(form)) return;
@@ -1693,6 +2103,7 @@
       ui.staffSession = form.elements["staff-session"].value;
       return lookup(form.elements.code.value);
     }
+    if (form.id === "onsite-checkin") return confirmOnsiteCheckin(form);
 
     const staff = currentAccount;
     const account = demo.accounts.find(item => item.code === ui.lookupCode);
@@ -1790,6 +2201,7 @@
       fieldError("booking-error", "");
       refreshQuote();
     }
+    if (event.target.form?.id === "onsite-checkin") updateOnsiteTotal(event.target.form);
   });
   document.querySelector(".skip-link").addEventListener("click", event => {
     event.preventDefault();
@@ -1798,11 +2210,13 @@
   window.addEventListener("hashchange", () => {
     if (dialog.open) dialog.close();
     const jumpToDirectory = location.hash === ui.directoryJumpHash;
+    const stayOnMap = location.hash === ui.directoryMapHash;
     ui.directoryJumpHash = "";
+    ui.directoryMapHash = "";
     render();
     if (jumpToDirectory) {
       focusDirectorySection("directory-zone");
-    } else {
+    } else if (!stayOnMap) {
       main.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
@@ -1813,18 +2227,20 @@
     else render();
   });
   window.addEventListener("pagehide", stopMealCamera);
+  festivalMotion.subscribe(syncHomeFestivalMotion);
 
   function refreshTimeDisplays(force = false) {
     if (!currentAccount) return;
     const schedule = document.getElementById("schedule-current");
-    const preview = document.getElementById("home-booking-preview");
-    const region = schedule || preview;
+    const home = document.getElementById("home-overview");
+    const nextStop = main.querySelector("#directory-next-stop:not([hidden])");
+    const region = schedule || home || nextStop;
     if (!region) return;
 
-    const now = schedule ? scheduleNow() : nowInTaipei();
-    const previous = region.dataset.minute;
+    const now = scheduleNow();
     const minute = clockMinute(now);
-    if (!force && previous === minute) return;
+    if (!force && region.dataset.minute === minute) return;
+    if (home?.contains(document.activeElement)) return;
     region.dataset.minute = minute;
     const state = readState();
 
@@ -1835,12 +2251,10 @@
         entry.dataset.current = String(inProgress({ start: timetableStart, end: timetableEnd }, now));
       }
       updateTimetableLine();
+    } else if (home) {
+      home.innerHTML = renderHomeOverview(state, now);
     } else {
-      preview.innerHTML = renderBookingPreview(state, now);
-      const overview = document.getElementById("home-overview");
-      if ((now.date === eventDate || now.date !== previous.slice(0, 10)) && !overview.contains(document.activeElement)) {
-        overview.innerHTML = renderHomeOverview(state, now);
-      }
+      nextStop.innerHTML = renderDirectoryStop(state, directoryNextStop(state, currentRoute()), now);
     }
   }
 

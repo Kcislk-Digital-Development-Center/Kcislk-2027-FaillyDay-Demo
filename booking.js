@@ -83,7 +83,7 @@
       throw new Error("此場次目前無法線上報名。");
     }
     if (getBooking(state, accountId, sessionId)) {
-      throw new Error("這個帳號已報名此場次，請到「我的報名」查看。");
+      throw new Error("這個帳號已報名此場次，可到「我的報名」查看或更改。");
     }
     if (!Number.isSafeInteger(seats) || seats < 1 || seats > remainingSeats(state, session)) {
       throw new Error("可報名人數已變動，請重新確認剩餘名額。");
@@ -101,7 +101,7 @@
       seats,
       freeSeats,
       paidSeats: seats - freeSeats,
-      fee: pricing === "free" ? null : session.fee,
+      fee: pricing === "free" ? null : (session.fee ?? null),
       sessionDetails: JSON.stringify([session.name, session.start, session.end, session.location, session.zone, pricing])
     };
   }
@@ -116,8 +116,37 @@
     }
 
     const { seats, freeSeats, paidSeats, fee } = current;
-    const booking = { accountId, sessionId, seats, freeSeats, paidSeats, fee, checkedIn: 0 };
-    return { ...state, bookings: [...state.bookings, booking] };
+    return appendBooking(state, { accountId, sessionId, seats, freeSeats, paidSeats, fee, checkedIn: 0 });
+  }
+
+  function reserveOnsitePaid(state, accountId, sessionId, { seats, unitFee, expectedFee }) {
+    const current = quote(state, accountId, sessionId, seats, false);
+    if (current.fee !== expectedFee || (current.fee !== null && current.fee !== unitFee)) {
+      throw new Error("場次費用已變動，請重新核對應收金額。");
+    }
+    if (!Number.isSafeInteger(unitFee) || unitFee < 1 || !Number.isSafeInteger(unitFee * seats)) {
+      throw new Error("請確認每人費用及應收金額為有效的新臺幣金額。");
+    }
+    return appendBooking(state, {
+      accountId, sessionId, seats, freeSeats: 0, paidSeats: seats, fee: unitFee, checkedIn: seats, paidOnsite: true
+    });
+  }
+
+  function appendBooking(state, booking) {
+    // 同一家庭取消後重報同場時，舊確認視窗必須能辨識這是一筆新報名。
+    const bookingId = (state.lastBookingId ?? 0) + 1;
+    return { ...state, lastBookingId: bookingId, bookings: [...state.bookings, { ...booking, bookingId }] };
+  }
+
+  function cancel(state, accountId, sessionId, bookingId) {
+    const booking = getBooking(state, accountId, sessionId);
+    if (!booking || booking.bookingId !== bookingId) {
+      throw new Error("這筆報名已變動，請關閉視窗後重新確認。");
+    }
+    if (booking.checkedIn > 0) {
+      throw new Error("這筆報名已有報到紀錄，無法取消或更改。");
+    }
+    return { ...state, bookings: state.bookings.filter(item => item !== booking) };
   }
 
   function checkIn(state, accountId, sessionId, count) {
@@ -232,7 +261,7 @@
 
   const rules = {
     A_FREE_SEAT_LIMIT, FREE_SESSION_LIMIT, pricingFor, seatCounts, remainingSeats, freeQuota, freeSeatBlockedReason,
-    getBooking, quote, reserve, checkIn, readSessions, updateCatalog, withSessions
+    getBooking, quote, reserve, reserveOnsitePaid, cancel, checkIn, readSessions, updateCatalog, withSessions
   };
   if (typeof module === "object" && module.exports) module.exports = rules;
   else window.FamilyDayBooking = rules;
