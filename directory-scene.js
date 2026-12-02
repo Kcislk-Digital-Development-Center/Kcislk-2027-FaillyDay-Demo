@@ -7,6 +7,8 @@ import { OrbitControls } from "./vendor/three/OrbitControls.js";
 import { campusSize, createCampus } from "./directory-campus.js?v=3";
 import { createFestivalDecorations } from "./directory-festival.js?v=2";
 
+const { t } = window.FamilyDayI18n;
+
 const overviewTarget = new Vector3(0, 1.5, 0);
 const overviewOffset = new Vector3(0, 140, 52);
 const overheadOffset = new Vector3(0, 150, .015);
@@ -301,7 +303,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
     controls.minPolarAngle = overhead ? .0001 : .13;
     controls.mouseButtons.LEFT = overhead ? MOUSE.PAN : MOUSE.ROTATE;
     controls.touches.ONE = overhead ? TOUCH.PAN : TOUCH.ROTATE;
-    canvas.setAttribute("aria-label", overhead ? "俯視校園地圖。方向鍵平移。" : "3D 校園模型。方向鍵平移，按住 Shift 加方向鍵旋轉。");
+    canvas.setAttribute("aria-label", t(overhead ? "俯視校園地圖。方向鍵平移。" : "3D 校園模型。方向鍵平移，按住 Shift 加方向鍵旋轉。"));
     guides.visible = overhead;
     focusCamera(!overhead, true);
   }

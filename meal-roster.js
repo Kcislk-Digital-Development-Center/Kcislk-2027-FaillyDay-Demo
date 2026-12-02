@@ -1,6 +1,7 @@
 (function () {
   "use strict";
 
+  const t = window.FamilyDayI18n?.t ?? String.raw;
   const MAX_SIZE = 2 * 1024 * 1024;
 
   function elements(node, name) {
@@ -70,8 +71,9 @@
     const header = rows.find(row => row.getAttribute("r") === "1");
     const column = cell => cell.getAttribute("r")?.match(/^[A-Z]+/)?.[0];
     const columns = header ? elements(header, "c") : [];
-    const employeeColumn = columns.filter(cell => cellText(cell, strings).trim() === "員工編號");
-    const portionsColumn = columns.filter(cell => ["家庭日報名人數", "報名人數"].includes(cellText(cell, strings).trim()));
+    const label = cell => cellText(cell, strings).trim().toLowerCase();
+    const employeeColumn = columns.filter(cell => ["員工編號", "employee id"].includes(label(cell)));
+    const portionsColumn = columns.filter(cell => ["家庭日報名人數", "報名人數", "family day attendees"].includes(label(cell)));
     if (employeeColumn.length !== 1 || portionsColumn.length !== 1) {
       throw new Error("請在第一個工作表的第 1 列填寫「員工編號」與「家庭日報名人數」。");
     }
@@ -93,9 +95,9 @@
         ? Number(countText) : integerText ? Number(countText) : NaN;
       const rowNumber = row.getAttribute("r");
       if (!countText || !Number.isSafeInteger(portions) || portions < 0) {
-        throw new Error("第 " + rowNumber + " 列的家庭日報名人數須為 0 或正整數。");
+        throw new Error(t`第 ${rowNumber} 列的家庭日報名人數須為 0 或正整數。`);
       }
-      if (!employeeNumber) throw new Error("第 " + rowNumber + " 列缺少員工編號。");
+      if (!employeeNumber) throw new Error(t`第 ${rowNumber} 列缺少員工編號。`);
       records.push({ rowNumber, employeeNumber, portions });
     }
     if (!records.length) throw new Error("Excel 中沒有可匯入的便當資料。");

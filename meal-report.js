@@ -26,9 +26,9 @@
     return `<c r="${reference}" s="${style}" t="inlineStr"><is><t>${text}</t></is></c>`;
   }
 
-  function worksheet(rows) {
+  function worksheet(rows, labelsInLocale) {
     const range = "A1:D" + (rows.length + 1);
-    const labels = headers.map((header, index) => textCell("ABCD"[index] + "1", header, 1)).join("");
+    const labels = labelsInLocale.map((header, index) => textCell("ABCD"[index] + "1", header, 1)).join("");
     const data = rows.map((row, index) => {
       const number = index + 2;
       const timestamp = excelTime(row.confirmedAt);
@@ -50,7 +50,10 @@
     </worksheet>`;
   }
 
-  async function create(rows) {
+  async function create(rows, language) {
+    const localized = language === "en";
+    const sheetName = localized ? "Lunch Pickup" : "領餐統計";
+    const labels = localized ? ["Employee ID", "Lunches Due", "Collected", "Pickup Time"] : headers;
     const zip = new window.JSZip();
     const add = (path, content) => zip.file(path, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + content);
     add("[Content_Types].xml", `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -64,7 +67,7 @@
       <Relationship Id="rId1" Type="${officeRelationships}/officeDocument" Target="xl/workbook.xml"/>
     </Relationships>`);
     add("xl/workbook.xml", `<workbook xmlns="${spreadsheet}" xmlns:r="${officeRelationships}">
-      <bookViews><workbookView/></bookViews><sheets><sheet name="領餐統計" sheetId="1" r:id="rId1"/></sheets>
+      <bookViews><workbookView/></bookViews><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets>
     </workbook>`);
     add("xl/_rels/workbook.xml.rels", `<Relationships xmlns="${packageRelationships}">
       <Relationship Id="rId1" Type="${officeRelationships}/worksheet" Target="worksheets/sheet1.xml"/>
@@ -85,7 +88,7 @@
       </cellXfs>
       <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
     </styleSheet>`);
-    add("xl/worksheets/sheet1.xml", worksheet(rows));
+    add("xl/worksheets/sheet1.xml", worksheet(rows, labels));
     return zip.generateAsync({ type: "blob", compression: "DEFLATE", mimeType: spreadsheetType + ".sheet" });
   }
 

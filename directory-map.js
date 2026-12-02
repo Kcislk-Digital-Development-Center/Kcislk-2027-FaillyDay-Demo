@@ -1,6 +1,8 @@
 (function () {
   "use strict";
 
+  const { t } = window.FamilyDayI18n;
+
   function create(section, regions, { mode, areaId, arrivalFocus, festivalMotion, onSelect, onModeChange }) {
     const stage = section.querySelector(".directory-map-stage");
     const imageView = section.querySelector(".directory-map-view");
@@ -96,15 +98,15 @@
       modelHint.hidden = !showModel || view === "top";
       planHint.hidden = !showModel || view !== "top";
       effectsButton.hidden = !showModel;
-      modelStatus.textContent = wantsModel && modelState === "loading" ? "載入 3D 地圖…"
-        : wantsModel && modelState === "unavailable" ? "目前使用立體示意圖" : "";
+      modelStatus.textContent = wantsModel && modelState === "loading" ? t("載入 3D 地圖…")
+        : wantsModel && modelState === "unavailable" ? t("目前使用立體示意圖") : "";
       model?.setVisible(showModel);
       if (!showModel) renderCamera();
     }
 
     function updateEffectsButton(enabled) {
       effectsButton.setAttribute("aria-pressed", String(enabled));
-      effectsButton.title = enabled ? "暫停節慶動畫" : "播放節慶動畫";
+      effectsButton.title = t(enabled ? "暫停節慶動畫" : "播放節慶動畫");
       effectsPlay.hidden = enabled;
       effectsPause.hidden = !enabled;
     }
@@ -125,7 +127,7 @@
       modelState = "loading";
       updateView();
       try {
-        const { createDirectoryScene } = await import("./directory-scene.js?v=4");
+        const { createDirectoryScene } = await import("./directory-scene.js?v=5");
         if (signal.aborted) return;
         model = createDirectoryScene(modelView, centers, {
           imageFrameWidth, focusZoom, festivalMotion, onSelect, onZoomChange: setZoomControls,

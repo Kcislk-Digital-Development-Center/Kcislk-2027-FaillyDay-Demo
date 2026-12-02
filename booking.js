@@ -174,6 +174,11 @@
     };
   }
 
+  function importError(message, ...values) {
+    const translate = typeof window === "object" ? window.FamilyDayI18n?.t : null;
+    return new Error((translate ?? String.raw)(message, ...values));
+  }
+
   function readSessions(document) {
     if (document?.version !== 1 || !Array.isArray(document.sessions) || document.sessions.length === 0) {
       throw new Error("請使用版本 1 的場次 JSON，並至少提供一個場次。");
@@ -181,9 +186,9 @@
 
     const ids = new Set();
     return document.sessions.map((row, index) => {
-      const label = "第 " + (index + 1) + " 筆場次";
+      const rowNumber = index + 1;
       if (!row || typeof row !== "object" || Array.isArray(row)) {
-        throw new Error(label + "的格式有誤。");
+        throw importError`第 ${rowNumber} 筆場次的格式有誤。`;
       }
 
       const id = typeof row.id === "string" ? row.id.trim() : "";
@@ -197,27 +202,27 @@
       const fee = row.fee ?? null;
 
       if (!SESSION_ID.test(id) || ids.has(id)) {
-        throw new Error(label + "的識別碼有誤或重複。請使用唯一的英數字、底線或連字號。");
+        throw importError`第 ${rowNumber} 筆場次的識別碼有誤或重複。請使用唯一的英數字、底線或連字號。`;
       }
-      if (!name || !category || !location) throw new Error(label + "缺少活動名稱、分類或地點。");
+      if (!name || !category || !location) throw importError`第 ${rowNumber} 筆場次缺少活動名稱、分類或地點。`;
       if (zone !== "" && zone !== "A" && zone !== "B") {
-        throw new Error(label + "的活動分類代碼有誤。");
+        throw importError`第 ${rowNumber} 筆場次的活動分類代碼有誤。`;
       }
       if (typeof paidOnly !== "boolean" || (paidOnly && categories.get(category)?.category !== "風土博覽會")) {
-        throw new Error(label + "的獨立自費攤設定有誤，僅風土博覽會可使用。");
+        throw importError`第 ${rowNumber} 筆場次的獨立自費攤設定有誤，僅風土博覽會可使用。`;
       }
       if (typeof row.start !== "string" || typeof row.end !== "string"
           || !TIME.test(row.start) || !TIME.test(row.end) || row.start >= row.end) {
-        throw new Error(label + "須提供有效的開始和結束時間，格式為 HH:mm。");
+        throw importError`第 ${rowNumber} 筆場次須提供有效的開始和結束時間，格式為 HH:mm。`;
       }
       if (!Number.isSafeInteger(row.capacity) || row.capacity < 1) {
-        throw new Error(label + "的場次名額須為正整數。");
+        throw importError`第 ${rowNumber} 筆場次的場次名額須為正整數。`;
       }
-      if (!SESSION_MODES.includes(mode)) throw new Error(label + "的報名方式有誤。");
-      if (!PRICING_TYPES.includes(pricing)) throw new Error(label + "的免費／自費類型有誤。");
-      if (pricing === "free" && fee !== null) throw new Error(label + "為免費場，自費金額請留空。");
+      if (!SESSION_MODES.includes(mode)) throw importError`第 ${rowNumber} 筆場次的報名方式有誤。`;
+      if (!PRICING_TYPES.includes(pricing)) throw importError`第 ${rowNumber} 筆場次的免費／自費類型有誤。`;
+      if (pricing === "free" && fee !== null) throw importError`第 ${rowNumber} 筆場次為免費場，自費金額請留空。`;
       if (fee !== null && (!Number.isSafeInteger(fee) || fee < 1)) {
-        throw new Error(label + "的自費金額須為新臺幣正整數，未定可填 null。");
+        throw importError`第 ${rowNumber} 筆場次的自費金額須為新臺幣正整數，未定可填 null。`;
       }
 
       ids.add(id);
@@ -251,9 +256,9 @@
     }
     for (const [id, seats] of reservedSeats) {
       if (archivedIds.has(id)) continue;
-      if (!replacement.has(id)) throw new Error("場次「" + id + "」已有報名，請保留場次識別碼。");
+      if (!replacement.has(id)) throw importError`場次「${id}」已有報名，請保留場次識別碼。`;
       if (replacement.get(id).capacity < seats) {
-        throw new Error("場次「" + id + "」的新名額少於既有報名人數。");
+        throw importError`場次「${id}」的新名額少於既有報名人數。`;
       }
     }
     return { ...state, sessions: [...sessions, ...archived], source: "imported" };

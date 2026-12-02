@@ -2,6 +2,8 @@
   "use strict";
 
   const bookingRules = window.FamilyDayBooking;
+  const locale = window.FamilyDayI18n;
+  const { t } = locale;
   const demo = window.FamilyDayDemo;
   const { zones: directory, mapRegions } = window.FamilyDayDirectory;
   const directoryById = new Map(directory.map(zone => [zone.id, zone]));
@@ -50,6 +52,7 @@
 
   const main = document.getElementById("main-content");
   const accountButton = document.getElementById("account-button");
+  const languagePicker = document.getElementById("language-picker");
   const signedInControls = document.querySelectorAll("[data-signed-in]");
   const dialog = document.getElementById("dialog");
   const dialogContent = document.getElementById("dialog-content");
@@ -83,10 +86,30 @@
   const workshopGroupNames = { A: "職人與生活體驗", B: "地方與新春文化" };
   const scheduleGroupIcons = new Map([["全部", "grid"], ["聚", "show"], ["逛", "market"], ["體驗", "craft"]]);
   const navIcons = { home: "home", schedule: "calendar", directory: "pin", workshops: "craft", bookings: "ticket" };
-  for (const link of document.querySelectorAll("[data-nav]")) {
-    link.insertAdjacentHTML("afterbegin", icon(navIcons[link.dataset.nav]));
+
+  function renderHeaderLanguage() {
+    document.querySelector(".skip-link").textContent = t("跳到主要內容");
+    const brand = document.querySelector(".brand");
+    brand.setAttribute("aria-label", t("康橋國際學校林口校區，網站首頁"));
+    brand.querySelector("strong").textContent = t("康橋國際學校");
+    brand.querySelector("small").textContent = t("林口校區家庭日");
+    const nav = document.querySelector(".primary-nav");
+    nav.setAttribute("aria-label", t("主要導覽"));
+    for (const link of nav.querySelectorAll("[data-nav]")) {
+      const page = link.dataset.nav;
+      const label = t(pages[page]);
+      const shortLabel = page === "workshops" && locale.language === "en" ? "Crafts" : label;
+      link.innerHTML = icon(navIcons[page]) + escapeHtml(shortLabel);
+    }
+    const qr = nav.querySelector(".nav-qr");
+    qr.setAttribute("aria-label", t("我的 QR Code"));
+    qr.innerHTML = icon("qr") + "QR Code";
+    languagePicker.setAttribute("aria-label", t("切換語言"));
+    for (const button of languagePicker.querySelectorAll("[data-language]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.language === locale.language));
+    }
+    document.querySelector(".footer-row span").textContent = t("2027 林口康橋家庭日 · Demo");
   }
-  document.querySelector(".nav-qr").insertAdjacentHTML("afterbegin", icon("qr"));
 
   const workshopCategoryIcons = new Map(Object.entries({
     "風土博覽會": "craft", "食農體驗區": "leaf", "身心紓壓區": "sound",
@@ -107,6 +130,10 @@
   function escapeHtml(value) {
     const replacements = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
     return String(value ?? "").replace(/[&<>"']/g, match => replacements[match]);
+  }
+
+  function display(value) {
+    return escapeHtml(t(value));
   }
 
   function createFestivalMotion() {
@@ -134,7 +161,7 @@
     const enabled = festivalMotion.enabled;
     hero.dataset.festivalPlaying = String(enabled);
     button.setAttribute("aria-pressed", String(enabled));
-    button.title = enabled ? "暫停節慶動畫" : "播放節慶動畫";
+    button.title = enabled ? t("暫停節慶動畫") : t("播放節慶動畫");
   }
 
   function readStoredAccount() {
@@ -285,14 +312,14 @@
 
   function dataNote(state) {
     const text = state.source === "demo"
-      ? "場次依家庭日執行計劃暫列，自費金額與最終場次待主辦公布。"
-      : "已套用匯入的手作場次，其餘行程依執行計劃暫列。";
+      ? t("場次依家庭日執行計劃暫列，自費金額與最終場次待主辦公布。")
+      : t("已套用匯入的手作場次，其餘行程依執行計劃暫列。");
     return '<p class="data-note">' + text + '</p>';
   }
 
   function pageHeading(heading, description, iconName) {
     const headingIcon = iconName ? `<span class="page-icon">${icon(iconName)}</span>` : "";
-    return `<div class="page-heading"><h1>${headingIcon}${heading}</h1>${description ? `<p>${description}</p>` : ""}</div>`;
+    return `<div class="page-heading"><h1>${headingIcon}${display(heading)}</h1>${description ? `<p>${display(description)}</p>` : ""}</div>`;
   }
 
   function timeline(state) {
@@ -307,13 +334,13 @@
 
   function timelineRow(item, now) {
     const happening = inProgress(item, now);
-    const details = [item.location, pricingLabel(item), item.mode === "pending" ? "報名方式待確認" : ""].filter(Boolean).join(" · ");
+    const details = [t(item.location), t(pricingLabel(item)), item.mode === "pending" ? t("報名方式待確認") : ""].filter(Boolean).join(" · ");
     return `<li class="timeline-row">
       <div class="timeline-time">${timeRange(item)}</div>
-      <div class="timeline-content"><strong>${escapeHtml(item.name)}</strong>
+      <div class="timeline-content"><strong>${display(item.name)}</strong>
         <span>${escapeHtml(details)}</span>
-        ${item.note ? `<span class="timeline-detail">${escapeHtml(item.note)}</span>` : ""}</div>
-      <span class="timeline-tag group-${item.group}">${happening ? "進行中" : item.group}</span>
+        ${item.note ? `<span class="timeline-detail">${display(item.note)}</span>` : ""}</div>
+      <span class="timeline-tag group-${item.group}">${happening ? t("進行中") : t(item.group)}</span>
     </li>`;
   }
 
@@ -326,7 +353,7 @@
 
   function categoryLabel(session) {
     const payment = pricingLabel(session);
-    return payment && payment !== "可自費" ? session.category + " · " + payment : session.category;
+    return payment && payment !== "可自費" ? t(session.category) + " · " + t(payment) : t(session.category);
   }
 
   function renderWorkshopVisual(session) {
@@ -344,12 +371,12 @@
 
   function renderFreePass(quota) {
     const cultureOnly = quota.remainingSessions > 0 && !canUseWorkshopFreeSeat(quota);
-    const count = `<strong>${quota.remainingSessions}</strong> 場`;
-    const label = cultureOnly ? `${workshopGroupNames.B}還可免費 ${count}`
-      : quota.remainingSessions ? `還可免費報名 ${count}` : "免費額度已用完";
+    const count = `<strong>${quota.remainingSessions}</strong>`;
+    const label = cultureOnly ? t`${t(workshopGroupNames.B)}還可免費 ${count} 場`
+      : quota.remainingSessions ? t`還可免費報名 ${count} 場` : t("免費額度已用完");
     return `<div class="workshop-pass" data-culture-only="${cultureOnly}">
       ${icon(cultureOnly ? "lantern" : "ticket")}
-      <div>${label}${quota.remainingSessions && !cultureOnly ? "<small>兩類共用・每場 1 席</small>" : ""}</div>
+      <div>${label}${quota.remainingSessions && !cultureOnly ? `<small>${t("兩類共用・每場 1 席")}</small>` : ""}</div>
     </div>`;
   }
 
@@ -360,23 +387,23 @@
     const groups = [
       {
         zone: "A", title: workshopGroupNames.A, photo: "workshop-crafts",
-        rule: craftFreeEligible ? "免費限 1 場" : "",
-        paidRule: craftFreeEligible ? "可自費" : "僅可自費",
+        rule: craftFreeEligible ? t("免費限 1 場") : "",
+        paidRule: craftFreeEligible ? t("可自費") : t("僅可自費"),
         remaining: quota.remainingASeats, capacity: bookingRules.A_FREE_SEAT_LIMIT
       },
       {
-        zone: "B", title: workshopGroupNames.B, photo: "workshop-culture", rule: "全免費・最多 2 場",
+        zone: "B", title: workshopGroupNames.B, photo: "workshop-culture", rule: t("全免費・最多 2 場"),
         remaining: culturalSessions.reduce((total, session) => total + bookingRules.remainingSeats(state, session), 0),
         capacity: culturalSessions.reduce((total, session) => total + session.capacity, 0)
       }
     ];
-    return `<nav class="workshop-collections" aria-label="報名類別">
+    return `<nav class="workshop-collections" aria-label="${t("報名類別")}">
       ${groups.map(({ zone, title, photo, rule, paidRule, remaining, capacity }) => `
         <a class="workshop-cover" href="${catalogHref("workshops", { zone })}" data-group="${zone}" aria-current="${zone === selected}">
           <img src="assets/${photo}.webp" alt="" decoding="async">
           <div class="workshop-cover-copy">
-            <h2>${title} ${icon("arrow")}</h2>
-            <p>免費剩 <strong>${remaining} / ${capacity}</strong> 席</p>
+            <h2>${display(title)} ${icon("arrow")}</h2>
+            <p>${t`免費剩 ${`<strong>${remaining} / ${capacity}</strong>`} 席`}</p>
             <p class="workshop-cover-rules">${rule ? `<span>${rule}</span>` : ""}
               ${paidRule ? `<span class="workshop-paid-label">${paidRule}</span>` : ""}</p>
           </div>
@@ -395,22 +422,22 @@
 
   function homePlace(session) {
     const zone = directoryByLocation.get(session.location);
-    const text = icon("pin") + " " + escapeHtml(session.location);
+    const text = icon("pin") + " " + display(session.location);
     return zone ? `<a class="location home-place" href="${directoryHref(zone, "", session.id)}"
-      title="在地圖查看這個場次">${text} ${icon("arrow")}</a>`
+      title="${t("在地圖查看這個場次")}">${text} ${icon("arrow")}</a>`
       : `<span class="location home-place">${text}</span>`;
   }
 
   function renderNearbyRow({ session, remaining, happening }) {
     return `<li class="nearby-row">
       <div class="nearby-time"><time class="slot-time" datetime="${eventDate}T${session.start}:00+08:00">${icon("clock")} ${timeRange(session)}</time>
-        ${happening ? '<span class="nearby-live">進行中</span>' : ""}
+        ${happening ? `<span class="nearby-live">${t("進行中")}</span>` : ""}
       </div>
       <div class="nearby-activity">${renderWorkshopVisual(session)}<div>
-        <strong class="nearby-name">${escapeHtml(session.name)}</strong>
+        <strong class="nearby-name">${display(session.name)}</strong>
         ${homePlace(session)}</div>
       </div>
-      <span class="nearby-seats">剩 <strong>${remaining}</strong> 席</span>
+      <span class="nearby-seats">${t`剩 ${`<strong>${remaining}</strong>`} 席`}</span>
     </li>`;
   }
 
@@ -430,14 +457,14 @@
       .sort((left, right) => right.session.start.localeCompare(left.session.start));
     const featured = [...ongoing.slice(0, upcoming.length ? 2 : 3), ...upcoming].slice(0, 3);
     return `<aside class="nearby-panel" aria-labelledby="nearby-title">
-      ${homeFestivalHeading("nearby-title", "鄰近可參加場次", "", '<span class="festival-lantern home-panel-lantern"><span></span></span>')}
+      ${homeFestivalHeading("nearby-title", t("還有位的活動"), "", '<span class="festival-lantern home-panel-lantern"><span></span></span>')}
       ${featured.length ? `<ul class="nearby-list">${featured.map(renderNearbyRow).join("")}</ul>`
-        : '<p class="empty">目前沒有可參加的鄰近手作場次。</p>'}
+        : `<p class="empty">${t("目前沒有可參加的場次。")}</p>`}
     </aside>`;
   }
 
   function quickLink(iconName, label, attributes, href) {
-    const content = `<span class="quick-icon">${icon(iconName)}</span><strong>${label}</strong><span class="quick-arrow">${icon("arrow")}</span>`;
+    const content = `<span class="quick-icon">${icon(iconName)}</span><strong>${display(label)}</strong><span class="quick-arrow">${icon("arrow")}</span>`;
     return href
       ? `<a class="quick-link" href="${href}">${content}</a>`
       : `<button class="quick-link" type="button" ${attributes}>${content}</button>`;
@@ -446,6 +473,7 @@
   function renderHome(state) {
     const now = scheduleNow();
     const playing = festivalMotion.enabled;
+    const title = locale.language === "en" ? ["TAi", "WAN", "der", "ful"] : ["台", "味", "旺", "得", "福"];
     return `<section class="hero" aria-labelledby="hero-title" data-festival-playing="${playing}">
       <div class="hero-content">
         <div class="hero-festival" aria-hidden="true">
@@ -455,24 +483,25 @@
           <span class="festival-lantern hero-lantern"><span></span></span>
           <span class="festival-lantern hero-lantern hero-lantern-small"><span></span></span>
         </div>
-        <h1 id="hero-title" aria-label="台味旺得福"><span>台</span><span>味</span><span>旺</span><span>得</span><span>福</span></h1>
-        <p class="hero-date"><time datetime="2027-01-23">${icon("calendar")} 2027 年 1 月 23 日（六）</time><span>${icon("pin")} 康橋國際學校林口校區</span></p>
+        <h1 id="hero-title" aria-label="${t("台味旺得福")}">${title.map(part => `<span>${part}</span>`).join("")}</h1>
+        <p class="hero-welcome"><span>${t("一家人來康橋走春，")}</span><span>${t("逛市集、做手作、看表演。")}</span></p>
+        <p class="hero-date"><time datetime="2027-01-23">${icon("calendar")} ${t("2027 年 1 月 23 日（六）")}</time><span>${icon("pin")} ${t("康橋國際學校林口校區")}</span></p>
       </div>
       <div class="poster-panel hero-visual">
         <img class="hero-poster" src="assets/taiwanderful-main-visual-c.jpg" width="1330" height="1880"
-          alt="台味旺得福主視覺，朱紅廟門、舞獅與金元寶" fetchpriority="high">
-        <button class="hero-motion-button" type="button" data-action="toggle-festival" aria-label="首頁動畫" aria-pressed="${playing}"
-          title="${playing ? "暫停節慶動畫" : "播放節慶動畫"}">
+          alt="${t("台味旺得福主視覺，朱紅廟門、舞獅與金元寶")}" fetchpriority="high">
+        <button class="hero-motion-button" type="button" data-action="toggle-festival" aria-label="${t("首頁動畫")}" aria-pressed="${playing}"
+          title="${playing ? t("暫停節慶動畫") : t("播放節慶動畫")}">
           <span class="hero-motion-play">${icon("play")}</span><span class="hero-motion-pause">${icon("pause")}</span>
         </button>
       </div>
     </section>
     <div id="home-overview" class="home-dashboard" data-minute="${clockMinute(now)}">${renderHomeOverview(state, now)}</div>
     <div class="quick-links">
-      ${quickLink("calendar", "全日行程", "", "#schedule")}
+      ${quickLink("calendar", t("全日行程"), "", "#schedule")}
       ${quickLink("pin", pages.directory, "", "#directory")}
-      ${quickLink("craft", "手作報名", "", "#workshops")}
-      ${quickLink("qr", "我的 QR Code", 'data-action="qr"', "")}
+      ${quickLink("craft", t("手作報名"), "", "#workshops")}
+      ${quickLink("qr", t("我的 QR Code"), 'data-action="qr"', "")}
     </div>
     ${dataNote(state)}`;
   }
@@ -485,11 +514,11 @@
 
   function renderHomeOverview(state, now) {
     return `<div class="home-clock">
-        <a class="home-clock-link" href="#schedule">${icon("clock")} ${ui.scheduleDemoEnabled ? "模擬時間" : "台北時間"}
+        <a class="home-clock-link" href="#schedule">${icon("clock")} ${ui.scheduleDemoEnabled ? t("模擬時間") : t("台北時間")}
           <time datetime="${clockMinute(now)}:00+08:00">${now.time}</time></a>
       </div>
       <section class="timeline-panel home-booking-panel" aria-labelledby="home-bookings-title">
-        ${homeFestivalHeading("home-bookings-title", "我的場次", '<a class="text-link" href="#bookings">查看我的報名</a>')}
+        ${homeFestivalHeading("home-bookings-title", t("我的場次"), `<a class="text-link" href="#bookings">${t("查看我的報名")}</a>`)}
         ${renderBookingPreview(state, now)}
       </section>
       ${renderNearbySessions(state, now)}
@@ -498,42 +527,46 @@
 
   function renderHomeSchedule(state, now) {
     const upcoming = timeline(state).filter(item => !sessionEnded(item, now)).slice(0, 3);
-    return `${homeFestivalHeading("home-schedule-title", now.date === eventDate ? "現在與接下來" : "行程一覽",
-      '<a class="text-link" href="#schedule">查看全日行程</a>', directoryLandmark(0))}
+    return `${homeFestivalHeading("home-schedule-title", now.date === eventDate ? t("現在與接下來") : t("行程一覽"),
+      `<a class="text-link" href="#schedule">${t("查看全日行程")}</a>`, directoryLandmark(0))}
       ${upcoming.length ? `<ul class="timeline-list">${upcoming.map(item => timelineRow(item, now)).join("")}</ul>`
-        : '<p class="empty">家庭日活動已結束。</p>'}`;
+        : `<p class="empty">${t("家庭日活動已結束。")}</p>`}`;
   }
 
   function renderCountdown(session, now) {
     const startsAt = Date.parse(eventDate + "T" + session.start + ":00+08:00");
     const remaining = Math.ceil((startsAt - now.timestamp) / 60000);
-    if (remaining <= 0) return '<strong class="nearby-live">進行中</strong>';
+    if (remaining <= 0) return `<strong class="nearby-live">${t("進行中")}</strong>`;
 
     const days = Math.floor(remaining / 1440);
     const hours = Math.floor(remaining / 60) % 24;
     const minutes = remaining % 60;
-    const units = [[days, "天", "天"], [hours, "時", "小時"], [minutes, "分", "分鐘"]].filter(([value]) => value > 0);
-    const label = units.map(([value, , longUnit]) => value + " " + longUnit).join(" ") + "後開始";
+    const units = [[days, "天", "天", "day"], [hours, "時", "小時", "hour"], [minutes, "分", "分鐘", "minute"]].filter(([value]) => value > 0);
+    const duration = units.map(([value, , chinese, english]) => value + " " + (locale.language === "en" ? english + (value === 1 ? "" : "s") : chinese)).join(" ");
+    const label = t`${duration}後開始`;
     return `<strong class="countdown-display" aria-label="${label}">${icon("clock")}
-      ${units.map(([value, unit]) => `<span>${value}<small>${unit}</small></span>`).join("")}
-      <small class="countdown-suffix">後開始</small></strong>`;
+      ${units.map(([value, unit]) => `<span>${value}<small>${t(unit)}</small></span>`).join("")}
+      <small class="countdown-suffix">${t("後開始")}</small></strong>`;
   }
 
   function renderBookingPreview(state, now) {
     const records = accountBookings(state).filter(({ session }) => session.mode !== "archived");
-    if (!records.length) return '<p class="empty">目前沒有已報名的手作場次。</p>';
+    if (!records.length) return `<div class="booking-preview-empty">
+      <p>${t("還沒報名手作")}</p>
+      <a class="text-link" href="#workshops">${t("去選場次")} ${icon("arrow")}</a>
+    </div>`;
     const upcoming = records.filter(({ session }) => !sessionEnded(session, now));
     const featured = upcoming.length ? upcoming.slice(0, 2) : records.slice(-1);
     return `<ul class="booking-preview-list">${featured.map(({ session, record }) => {
-      const status = record.checkedIn >= record.seats ? '<strong class="booking-preview-status">已報到</strong>'
-        : sessionEnded(session, now) ? '<span class="booking-preview-status">已結束</span>' : renderCountdown(session, now);
+      const status = record.checkedIn >= record.seats ? `<strong class="booking-preview-status">${t("已報到")}</strong>`
+        : sessionEnded(session, now) ? `<span class="booking-preview-status">${t("已結束")}</span>` : renderCountdown(session, now);
       return `<li class="booking-preview-row">
         <div class="booking-preview-time">
           <time datetime="${eventDate}T${session.start}:00+08:00">${timeRange(session)}</time>
           ${status}
         </div>
         <div class="booking-preview-subject">${renderWorkshopVisual(session)}<div>
-          <a class="booking-preview-name" href="${catalogHref("activity", { sessionId: session.id })}">${escapeHtml(session.name)}</a>
+          <a class="booking-preview-name" href="${catalogHref("activity", { sessionId: session.id })}">${display(session.name)}</a>
           ${homePlace(session)}</div>
         </div>
       </li>`;
@@ -543,7 +576,7 @@
   function filterButtons(options, activeValue, action, label) {
     return `<div class="filters" role="group" aria-label="${label}">
       ${options.map(option => `<button class="filter" type="button" data-action="${action}" data-filter="${escapeHtml(option)}"
-        aria-pressed="${option === activeValue}">${icon(scheduleGroupIcons.get(option))}${escapeHtml(option)}</button>`).join("")}
+        aria-pressed="${option === activeValue}">${icon(scheduleGroupIcons.get(option))}${display(option)}</button>`).join("")}
     </div>`;
   }
 
@@ -560,19 +593,19 @@
     if (!session) return "";
     const remaining = bookingRules.remainingSeats(state, session);
     const ended = sessionEnded(session, now);
-    const status = ended ? "已結束" : inProgress(session, now) ? "進行中" : "";
+    const status = ended ? t("已結束") : inProgress(session, now) ? t("進行中") : "";
     return `<section class="directory-stop" aria-labelledby="directory-stop-title">
       <div class="directory-stop-summary">
         <span class="directory-stop-icon">${icon("pin")}</span>
         <div>
-          <div class="directory-stop-label">${ended ? "場次導覽" : "下一站"} ${status ? `<span class="directory-stop-status">${status}</span>` : ""}</div>
-          <h3 id="directory-stop-title">${escapeHtml(session.name)}</h3>
+          <div class="directory-stop-label">${ended ? t("場次導覽") : t("下一站")} ${status ? `<span class="directory-stop-status">${status}</span>` : ""}</div>
+          <h3 id="directory-stop-title">${display(session.name)}</h3>
         </div>
       </div>
       <dl class="directory-stop-facts">
-        <div class="directory-stop-place"><dt>場地</dt><dd>${escapeHtml(session.location)}</dd></div>
-        <div><dt>${icon("clock")} 時間</dt><dd><time datetime="${eventDate}T${session.start}:00+08:00">${timeRange(session)}</time></dd></div>
-        <div><dt>${icon("ticket")} 剩餘席次</dt><dd class="directory-stop-seats"><strong>${remaining}</strong> 席</dd></div>
+        <div class="directory-stop-place"><dt>${t("場地")}</dt><dd>${display(session.location)}</dd></div>
+        <div><dt>${icon("clock")} ${t("時間")}</dt><dd><time datetime="${eventDate}T${session.start}:00+08:00">${timeRange(session)}</time></dd></div>
+        <div><dt>${icon("ticket")} ${t("剩餘席次")}</dt><dd class="directory-stop-seats">${t`${`<strong>${remaining}</strong>`} 席`}</dd></div>
       </dl>
     </section>`;
   }
@@ -586,23 +619,23 @@
   function renderDirectoryMap(state, nextStop) {
     const regions = mapRegions.map(([zoneId, polygon, label]) => ({ zone: directoryById.get(zoneId), polygon, label }));
     const now = scheduleNow();
-    return `<section class="directory-map" id="directory-map" tabindex="-1" aria-label="家庭日場域圖">
+    return `<section class="directory-map" id="directory-map" tabindex="-1" aria-label="${t("家庭日場域圖")}">
       <div class="directory-map-canvas">
         <div class="directory-map-toolbar">
-          <h2>校園場域圖</h2>
-          <div class="directory-map-modes" role="group" aria-label="地圖視角">
-            <button class="button button-outline button-small" type="button" data-map-view="depth" aria-label="3D 地圖">3D</button>
-            <button class="button button-outline button-small" type="button" data-map-view="top" hidden>俯視</button>
-            <button class="button button-outline button-small" type="button" data-map-view="flat">平面圖</button>
+          <h2>${t("校園場域圖")}</h2>
+          <div class="directory-map-modes" role="group" aria-label="${t("地圖視角")}">
+            <button class="button button-outline button-small" type="button" data-map-view="depth" aria-label="${t("3D 地圖")}">3D</button>
+            <button class="button button-outline button-small" type="button" data-map-view="top" hidden>${t("俯視")}</button>
+            <button class="button button-outline button-small" type="button" data-map-view="flat">${t("平面圖")}</button>
           </div>
         </div>
         <div id="directory-next-stop" data-minute="${clockMinute(now)}" ${nextStop ? "" : "hidden"}>${renderDirectoryStop(state, nextStop, now)}</div>
-        <div class="directory-map-stage" role="group" aria-label="家庭日校園地圖">
+        <div class="directory-map-stage" role="group" aria-label="${t("家庭日校園地圖")}">
           <div class="directory-map-view">
             <div class="directory-map-plane">
               <div class="directory-map-figure">
                 <div class="directory-map-layer" data-map-layer="depth">
-                  <img src="assets/directory/venue-map-3d.webp" alt="依林口康橋原場域圖製作的立體校園示意圖" width="1274" height="932">
+                  <img src="assets/directory/venue-map-3d.webp" alt="${t("依林口康橋原場域圖製作的立體校園示意圖")}" width="1274" height="932">
                   <div class="directory-map-leaders" aria-hidden="true">
                     ${regions.map(({ zone }) => `<span class="directory-scene-leader" data-map-leader="${zone.id}"></span>`).join("")}
                   </div>
@@ -612,62 +645,62 @@
                       <span class="directory-scene-art" aria-hidden="true">
                         ${directoryLandmark(index)}<span class="directory-scene-number">${index + 1}</span>
                       </span>
-                      <span class="directory-scene-label">${escapeHtml(zone.title)}</span>
+                      <span class="directory-scene-label">${display(zone.title)}</span>
                     </button>`).join("")}
                   </div>
                 </div>
                 <div class="directory-map-layer" data-map-layer="flat" hidden>
-                  <img src="assets/directory/venue-map.webp" alt="康橋林口校區家庭日的原始空拍場域圖" width="1274" height="932">
-                  <span class="directory-map-club-label" aria-hidden="true">④ ${escapeHtml(directoryById.get("club").title)}</span>
+                  <img src="assets/directory/venue-map.webp" alt="${t("康橋林口校區家庭日的原始空拍場域圖")}" width="1274" height="932">
+                  <span class="directory-map-club-label" aria-hidden="true">④ ${display(directoryById.get("club").title)}</span>
                   <div class="directory-map-hotspots">
                     ${regions.map(({ zone, polygon }, index) => `<button class="directory-map-area" type="button"
                       data-map-area="${zone.id}" style="--map-area: polygon(${polygon})"
-                      aria-label="地圖區域 ${index + 1} ${escapeHtml(zone.title)}"></button>`).join("")}
+                      aria-label="${t`地圖區域 ${index + 1} ${display(zone.title)}`}"></button>`).join("")}
                   </div>
                 </div>
               </div>
             </div>
           </div>
           <div class="directory-map-model" hidden>
-            <canvas tabindex="0" aria-label="3D 校園模型。方向鍵平移，按住 Shift 加方向鍵旋轉。"></canvas>
+            <canvas tabindex="0" aria-label="${t("3D 校園模型。方向鍵平移，按住 Shift 加方向鍵旋轉。")}"></canvas>
             <div class="directory-model-leaders" aria-hidden="true">
               ${regions.map(({ zone }) => `<span class="directory-model-leader" data-model-leader="${zone.id}" hidden></span>`).join("")}
             </div>
             <div class="directory-model-labels">
               ${regions.map(({ zone }, index) => `<button class="directory-model-label" data-model-label data-map-area="${zone.id}" data-label-visible="false" type="button">
-                <span class="directory-venue-number" aria-hidden="true">${index + 1}</span>${escapeHtml(zone.title)}
+                <span class="directory-venue-number" aria-hidden="true">${index + 1}</span>${display(zone.title)}
               </button>`).join("")}
             </div>
           </div>
         </div>
         <div class="directory-map-footer">
           <div class="directory-map-guidance">
-            <span class="directory-map-hint" data-image-hint>拖曳移動・雙指縮放</span>
+            <span class="directory-map-hint" data-image-hint>${t("拖曳移動・雙指縮放")}</span>
             <span class="directory-map-hint" data-model-hint hidden>
-              <span class="directory-map-mouse-hint">拖曳旋轉・右鍵平移・滾輪縮放</span>
-              <span class="directory-map-touch-hint">單指旋轉・雙指平移、縮放</span>
+              <span class="directory-map-mouse-hint">${t("拖曳旋轉・右鍵平移・滾輪縮放")}</span>
+              <span class="directory-map-touch-hint">${t("單指旋轉・雙指平移、縮放")}</span>
             </span>
-            <span class="directory-map-hint" data-plan-hint hidden>原圖方向・拖曳平移</span>
+            <span class="directory-map-hint" data-plan-hint hidden>${t("原圖方向・拖曳平移")}</span>
             <span class="directory-map-status" data-model-status role="status"></span>
           </div>
           <div class="directory-map-tools">
-            <button class="button button-quiet button-small directory-effects" type="button" data-map-effects aria-label="地圖動畫" aria-pressed="false" hidden>
-              <span data-effects-play>${icon("play")}</span><span data-effects-pause hidden>${icon("pause")}</span> 動畫
+            <button class="button button-quiet button-small directory-effects" type="button" data-map-effects aria-label="${t("地圖動畫")}" aria-pressed="false" hidden>
+              <span data-effects-play>${icon("play")}</span><span data-effects-pause hidden>${icon("pause")}</span> ${t("動畫")}
             </button>
-            <div class="directory-map-controls" role="group" aria-label="地圖縮放">
-              <button class="button button-quiet button-small" type="button" data-map-control="reset">全圖</button>
-              <button class="button button-quiet button-small" type="button" data-map-control="out" aria-label="縮小">−</button>
-              <button class="button button-quiet button-small" type="button" data-map-control="in" aria-label="放大">＋</button>
+            <div class="directory-map-controls" role="group" aria-label="${t("地圖縮放")}">
+              <button class="button button-quiet button-small" type="button" data-map-control="reset">${t("全圖")}</button>
+              <button class="button button-quiet button-small" type="button" data-map-control="out" aria-label="${t("縮小")}">−</button>
+              <button class="button button-quiet button-small" type="button" data-map-control="in" aria-label="${t("放大")}">＋</button>
             </div>
           </div>
         </div>
-        <button class="text-link directory-map-return" type="button" data-map-details data-action="directory-details" hidden>查看攤位與活動 ${icon("arrow")}</button>
+        <button class="text-link directory-map-return" type="button" data-map-details data-action="directory-details" hidden>${t("查看攤位與活動")} ${icon("arrow")}</button>
       </div>
       <details class="directory-area-list">
-        <summary>依區域查看</summary>
-        <nav class="directory-venues" aria-label="活動區域">
+        <summary>${t("依區域查看")}</summary>
+        <nav class="directory-venues" aria-label="${t("活動區域")}">
           ${regions.map(({ zone }, index) => `<a href="${directoryHref(zone)}" data-map-area="${zone.id}">
-            <span class="directory-venue-number" aria-hidden="true">${index + 1}</span>${escapeHtml(zone.title)}
+            <span class="directory-venue-number" aria-hidden="true">${index + 1}</span>${display(zone.title)}
           </a>`).join("")}
         </nav>
       </details>
@@ -697,10 +730,10 @@
     return `<article class="directory-card">
       ${entry.image ? `<div class="directory-card-visual"><img src="assets/directory/${escapeHtml(entry.image)}.webp" alt="" loading="lazy" decoding="async"></div>` : ""}
       <div class="directory-card-content">
-        <h4>${escapeHtml(entry.name)}</h4>
-        ${entry.detail ? `<p class="directory-card-detail">${escapeHtml(entry.detail)}</p>` : ""}
-        <p>${escapeHtml(entry.description)}</p>
-        ${entry.sessionId ? `<a class="text-link" href="${catalogHref("activity", { sessionId: entry.sessionId })}" aria-label="查看${escapeHtml(entry.name)}場次">${icon("clock")} 查看場次</a>` : ""}
+        <h4>${display(entry.name)}</h4>
+        ${entry.detail ? `<p class="directory-card-detail">${display(entry.detail)}</p>` : ""}
+        <p>${display(entry.description)}</p>
+        ${entry.sessionId ? `<a class="text-link" href="${catalogHref("activity", { sessionId: entry.sessionId })}" aria-label="${t`查看${display(entry.name)}場次`}">${icon("clock")} ${t("查看場次")}</a>` : ""}
       </div>
     </article>`;
   }
@@ -716,7 +749,7 @@
         });
       }
     }
-    return { title: zone.id === "club" ? "食農沙龍" : "體驗內容", entries: [...courses.values()] };
+    return { title: zone.id === "club" ? t("食農沙龍") : t("體驗內容"), entries: [...courses.values()] };
   }
 
   function renderDirectory(state, nextStop) {
@@ -744,49 +777,49 @@
         <div class="directory-overview-content">
           ${directoryLandmark(landmarkIndex, "directory-overview-art")}
           <div>
-            <h2 id="directory-zone-title">${escapeHtml(zone.title)}</h2>
-            <p class="directory-meta"><span class="location">${icon("pin")}${escapeHtml(zone.location)}</span>${zone.hours ? `<span>${icon("clock")} ${escapeHtml(zone.hours)}</span>` : ""}</p>
-            <p>${escapeHtml(zone.description)}</p>
-            ${zone.notice ? `<p class="directory-notice">${escapeHtml(zone.notice)}</p>` : ""}
+            <h2 id="directory-zone-title">${display(zone.title)}</h2>
+            <p class="directory-meta"><span class="location">${icon("pin")}${display(zone.location)}</span>${zone.hours ? `<span>${icon("clock")} ${escapeHtml(zone.hours)}</span>` : ""}</p>
+            <p>${display(zone.description)}</p>
+            ${zone.notice ? `<p class="directory-notice">${display(zone.notice)}</p>` : ""}
           </div>
         </div>
         <div class="directory-actions">
-          <button class="text-link directory-map-return" type="button" data-action="directory-map">${icon("pin")} 回地圖</button>
+          <button class="text-link directory-map-return" type="button" data-action="directory-map">${icon("pin")} ${t("回地圖")}</button>
           ${zone.courseCategory
-          ? `<a class="button button-outline" href="${catalogHref("workshops", { category: zone.courseCategory })}">${icon("craft")} 場次與報名</a>`
-          : `<a class="button button-outline" href="#schedule">${icon("calendar")} 全日行程</a>`}
+          ? `<a class="button button-outline" href="${catalogHref("workshops", { category: zone.courseCategory })}">${icon("craft")} ${t("場次與報名")}</a>`
+          : `<a class="button button-outline" href="#schedule">${icon("calendar")} ${t("全日行程")}</a>`}
         </div>
       </section>
-      ${categories.length ? `<nav class="filters" aria-label="市集分類">
-        ${["", ...categories].map(item => `<a class="filter" href="${directoryHref(zone, item)}" data-action="directory-zone"${item === category ? ' aria-current="true"' : ""}>${escapeHtml(item || "全部")}</a>`).join("")}
+      ${categories.length ? `<nav class="filters" aria-label="${t("市集分類")}">
+        ${["", ...categories].map(item => `<a class="filter" href="${directoryHref(zone, item)}" data-action="directory-zone"${item === category ? ' aria-current="true"' : ""}>${display(item || "全部")}</a>`).join("")}
       </nav>` : ""}
       ${visibleSections.map(section => `<section class="directory-section">
-        <h3>${escapeHtml(section.title)}</h3>
+        <h3>${display(section.title)}</h3>
         <div class="directory-grid">${section.entries.map(entry => directoryCard({
           ...entry, sessionId: entry.sessionId ?? sessionIds.get(entry.name)
         })).join("")}</div>
       </section>`).join("")}
-      ${visibleSections.length ? "" : '<p class="empty-panel">場次待主辦公告。</p>'}`;
+      ${visibleSections.length ? "" : `<p class="empty-panel">${t("場次待主辦公告。")}</p>`}`;
   }
 
   function renderSchedule(state) {
     const now = scheduleNow();
     const all = timeline(state);
     const selected = all.filter(item => ui.scheduleGroup === "全部" || item.group === ui.scheduleGroup);
-    return `${pageHeading("活動行程", "", "calendar")}
+    return `${pageHeading(t("活動行程"), "", "calendar")}
       <div class="schedule-time-controls">
         <label class="checkbox-label">
-          <input type="checkbox" id="schedule-demo-mode"${ui.scheduleDemoEnabled ? " checked" : ""}> 模擬活動日
+          <input type="checkbox" id="schedule-demo-mode"${ui.scheduleDemoEnabled ? " checked" : ""}> ${t("模擬活動日")}
         </label>
-        <label class="schedule-time-field" for="schedule-demo-time">${icon("clock")} 模擬時間
+        <label class="schedule-time-field" for="schedule-demo-time">${icon("clock")} ${t("模擬時間")}
           <input type="time" id="schedule-demo-time" value="${escapeHtml(ui.scheduleDemoTime)}" required${ui.scheduleDemoEnabled ? "" : " disabled"}>
         </label>
-        <button class="button button-quiet button-small" type="button" data-action="jump-now" hidden>${icon("clock")} 跳到現在時刻</button>
+        <button class="button button-quiet button-small" type="button" data-action="jump-now" hidden>${icon("clock")} ${t("跳到現在時刻")}</button>
       </div>
       <section class="schedule-current" id="schedule-current" data-minute="${clockMinute(now)}" aria-labelledby="current-activities-title">
         ${renderScheduleClock(all, now)}
       </section>
-      ${filterButtons(["全部", "聚", "逛", "體驗"], ui.scheduleGroup, "schedule-filter", "行程分類")}
+      ${filterButtons(["全部", "聚", "逛", "體驗"], ui.scheduleGroup, "schedule-filter", t("行程分類"))}
       ${renderTimetable(all, selected, now)}
       ${dataNote(state)}`;
   }
@@ -794,32 +827,32 @@
   function renderScheduleClock(all, now) {
     const active = all.filter(item => inProgress(item, now));
     const next = now.date === eventDate ? all.find(item => item.start > now.time) : null;
-    let message = "目前沒有進行中的活動。";
-    if (now.date < eventDate && all.length) message = "家庭日將於 1 月 23 日 " + all[0].start + " 開始。";
+    let message = t("目前沒有進行中的活動。");
+    if (now.date < eventDate && all.length) message = t`家庭日將於 1 月 23 日 ${all[0].start} 開始。`;
     if (now.date > eventDate || (now.date === eventDate && all.every(item => item.end <= now.time))) {
-      message = "家庭日活動已結束。";
+      message = t("家庭日活動已結束。");
     }
     return `<div class="schedule-clock">
       ${renderClockFace(now.time)}
       <div class="schedule-clock-readout">
-        <span>${ui.scheduleDemoEnabled ? "模擬台北時間" : "目前台北時間"}</span>
+        <span>${ui.scheduleDemoEnabled ? t("模擬台北時間") : t("目前台北時間")}</span>
         <time datetime="${clockMinute(now)}:00+08:00">${now.time}</time>
         <span>${now.date.replaceAll("-", "/")}</span>
       </div>
     </div>
     <div class="schedule-current-content">
-      <h2 id="current-activities-title">目前進行的活動</h2>
+      <h2 id="current-activities-title">${t("目前進行的活動")}</h2>
       ${active.length ? `<ul class="current-activities">${active.map(item => {
         const zone = directoryByLocation.get(item.location);
         const content = `${renderWorkshopVisual(item)}<div>
-          <strong>${escapeHtml(item.name)}</strong>
-          <span class="current-activity-place">${icon("pin")} ${escapeHtml(item.location)}</span>
+          <strong>${display(item.name)}</strong>
+          <span class="current-activity-place">${icon("pin")} ${display(item.location)}</span>
           <time>${timeRange(item)}</time></div>`;
         return `<li>${zone ? `<a class="current-activity-card" href="${directoryHref(zone)}">${content}</a>`
           : `<div class="current-activity-card">${content}</div>`}</li>`;
       }).join("")}</ul>`
         : `<p>${escapeHtml(message)}</p>`}
-      ${next ? `<p class="schedule-next">${icon("arrow")} <strong>${escapeHtml(next.start)}</strong> ${escapeHtml(next.name)} · ${escapeHtml(next.location)}</p>` : ""}
+      ${next ? `<p class="schedule-next">${icon("arrow")} <strong>${escapeHtml(next.start)}</strong> ${display(next.name)} · ${display(next.location)}</p>` : ""}
     </div>`;
   }
 
@@ -862,25 +895,25 @@
   }
 
   function timetableEvent(item, now) {
-    const details = [timeRange(item), pricingLabel(item), item.mode === "pending" ? "報名待確認" : ""].filter(Boolean).join(" · ");
+    const details = [timeRange(item), t(pricingLabel(item)), item.mode === "pending" ? t("報名待確認") : ""].filter(Boolean).join(" · ");
     return `<li class="timetable-event" ${timetableTimeAttributes(item, now)}>
-      <strong>${escapeHtml(item.name)}</strong><span>${details}</span>
-      ${item.note ? `<p class="timetable-note">${escapeHtml(item.note)}</p>` : ""}
+      <strong>${display(item.name)}</strong><span>${details}</span>
+      ${item.note ? `<p class="timetable-note">${display(item.note)}</p>` : ""}
     </li>`;
   }
 
   function renderTimetable(all, selected, now) {
     const { bands, columns } = timetableRows(all, selected);
-    if (!columns.length) return '<p class="empty-panel">這個分類目前沒有活動。</p>';
+    if (!columns.length) return `<p class="empty-panel">${t("這個分類目前沒有活動。")}</p>`;
     return `<div class="timetable-tools">
-        ${columns.length > 1 ? `<p class="timetable-scroll-hint">${icon("grid")} 上下看時段・左右看場地</p>` : ""}
+        ${columns.length > 1 ? `<p class="timetable-scroll-hint">${icon("grid")} ${t("上下看時段・左右看場地")}</p>` : ""}
       </div>
-      <div class="timetable-scroll" tabindex="0" role="region" aria-label="依場域排列的全日時間表">
-        <table class="timetable" aria-label="全日活動時間表">
-          <thead><tr><th class="timetable-time" scope="col">時段</th>
+      <div class="timetable-scroll" tabindex="0" role="region" aria-label="${t("依場域排列的全日時間表")}">
+        <table class="timetable" aria-label="${t("全日活動時間表")}">
+          <thead><tr><th class="timetable-time" scope="col">${t("時段")}</th>
             ${columns.map(column => {
               const zone = directoryByLocation.get(column.location);
-              const name = escapeHtml(column.location);
+              const name = display(column.location);
               return `<th scope="col">${zone ? `<a href="${directoryHref(zone)}">${name}</a>` : name}</th>`;
             }).join("")}
           </tr></thead>
@@ -891,7 +924,7 @@
               if (!cell) return "";
               const currentNames = cell.rowSpan > 1 && cell.items.length
                 ? `<ul class="timetable-current-names" hidden aria-hidden="true">${cell.items.map(item =>
-                    `<li>${escapeHtml(item.name)}</li>`).join("")}</ul>` : "";
+                    `<li>${display(item.name)}</li>`).join("")}</ul>` : "";
               return `<td rowspan="${cell.rowSpan}">${cell.items.length
                 ? `<ul>${cell.items.map(item => timetableEvent(item, now)).join("")}</ul>${currentNames}` : ""}</td>`;
             }).join("")}
@@ -946,7 +979,7 @@
     const minute = document.getElementById("schedule-current").dataset.minute;
     const currentTime = minute.slice(-5);
     currentLabel.dateTime = minute + ":00+08:00";
-    currentLabel.textContent = "現在 " + currentTime;
+    currentLabel.textContent = t`現在 ${currentTime}`;
 
     const bounds = row.getBoundingClientRect();
     const scrollerTop = scroller.getBoundingClientRect().top + scroller.clientTop;
@@ -964,30 +997,30 @@
     const { booked, free, paid, remaining } = bookingRules.seatCounts(state, session);
     const seatSplit = session.zone === "A" && booked ? { free, paid } : null;
     const counts = { remaining, capacity: session.capacity, booked, seatSplit };
-    if (record) return { ...counts, note: record.seats < booked ? `本帳號 ${record.seats} 位` : "", button: '<a class="button button-quiet button-small" href="#bookings">查看報名</a>' };
-    if (sessionEnded(session, now)) return { ...counts, note: "已結束", button: "" };
-    if (session.mode === "walk-in") return { text: "現場參加 · 本場 " + session.capacity + " 席", button: "" };
-    if (session.mode === "pending") return { text: "規劃 " + session.capacity + " 席 · 報名待確認", button: "" };
-    if (remaining === 0) return { ...counts, note: "已額滿", button: "" };
+    if (record) return { ...counts, note: record.seats < booked ? t`本帳號 ${record.seats} 位` : "", button: `<a class="button button-quiet button-small" href="#bookings">${t("查看報名")}</a>` };
+    if (sessionEnded(session, now)) return { ...counts, note: t("已結束"), button: "" };
+    if (session.mode === "walk-in") return { text: t`現場參加 · 本場 ${session.capacity} 席`, button: "" };
+    if (session.mode === "pending") return { text: t`規劃 ${session.capacity} 席 · 報名待確認`, button: "" };
+    if (remaining === 0) return { ...counts, note: t("已額滿"), button: "" };
     const payment = bookingRules.pricingFor(session);
     const blockedReason = bookingRules.freeSeatBlockedReason(session, quota);
     if ((payment === "free" || pricing === "free") && blockedReason) {
       return { ...counts, note: blockedReason, button: "" };
     }
     const paidOnly = payment === "paid" || (payment === "mixed" && (pricing === "paid" || blockedReason));
-    const action = paidOnly ? "自費報名" : (payment === "free" ? "免費報名" : "選這場");
+    const action = paidOnly ? t("自費報名") : (payment === "free" ? t("免費報名") : t("選這場"));
     return {
       ...counts,
       button: `<button class="button button-primary button-small" type="button" data-action="book"
         data-session="${session.id}" data-payment="${paidOnly ? "paid" : ""}"
-        aria-label="${action} ${escapeHtml(session.name)} ${escapeHtml(session.start)} 場次">${action}</button>`
+        aria-label="${t`${action} ${display(session.name)} ${escapeHtml(session.start)} 場次`}">${action}</button>`
     };
   }
 
   function catalogFilters(options, selected, label, hrefFor) {
     return `<nav class="filters catalog-filters" aria-label="${label}">
       ${options.map(([value, text, iconName]) => `<a class="filter" href="${hrefFor(value)}" aria-current="${value === selected}">
-        ${iconName ? icon(iconName) : ""}${escapeHtml(text)}</a>`).join("")}
+        ${iconName ? icon(iconName) : ""}${display(text)}</a>`).join("")}
     </nav>`;
   }
 
@@ -1012,7 +1045,7 @@
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(session);
     }
-    const categoryOptions = [["", "全部活動", "grid"],
+    const categoryOptions = [["", t("全部活動"), "grid"],
       ...categories.map(name => [name, name, workshopCategoryIcons.get(name)])];
     const visibleGroups = [...groups.values()].map(group => ({
       activity: group[0],
@@ -1026,11 +1059,11 @@
         <div class="workshop-card-overview">
           ${renderWorkshopVisual(activity)}
           <div class="workshop-intro">
-            <p class="category-label">${escapeHtml(categoryLabel(activity))}</p><h2>${escapeHtml(activity.name)}</h2>
-            ${activity.mode === "pending" && activity.description ? `<p class="workshop-description">${escapeHtml(activity.description)}</p>` : ""}
-            <p class="location">${icon("pin")} ${escapeHtml(activity.location)}</p>
-            ${activity.paidOnly && state.source === "demo" ? '<p class="workshop-description">時間暫列・費用待公布</p>' : ""}
-            <a class="text-link activity-link" href="${introduction}" aria-label="${escapeHtml(activity.name)}的活動介紹">活動介紹 ${icon("arrow")}</a>
+            <p class="category-label">${escapeHtml(categoryLabel(activity))}</p><h2>${display(activity.name)}</h2>
+            ${activity.mode === "pending" && activity.description ? `<p class="workshop-description">${display(activity.description)}</p>` : ""}
+            <p class="location">${icon("pin")} ${display(activity.location)}</p>
+            ${activity.paidOnly && state.source === "demo" ? `<p class="workshop-description">${t("時間暫列・費用待公布")}</p>` : ""}
+            <a class="text-link activity-link" href="${introduction}" aria-label="${t`${display(activity.name)}的活動介紹`}">${t("活動介紹")} ${icon("arrow")}</a>
           </div>
         </div>
         <ul class="slot-list">${slots.map(session => {
@@ -1042,26 +1075,26 @@
       </section>`;
     }).join("");
     return `<header class="workshop-heading page-heading">
-        <h1>手作報名</h1>
+        <h1>${t("手作報名")}</h1>
         ${renderFreePass(quota)}
       </header>
-      ${focused ? `<a class="text-link all-activities" href="${catalogHref("workshops", { pricing: route.pricing, category, zone })}">回到報名清單</a>`
+      ${focused ? `<a class="text-link all-activities" href="${catalogHref("workshops", { pricing: route.pricing, category, zone })}">${t("回到報名清單")}</a>`
         : workshopCollections(state, quota, zone)
-          + catalogFilters(categoryOptions, category || (zone ? null : ""), "手作分類", selected =>
+          + catalogFilters(categoryOptions, category || (zone ? null : ""), t("手作分類"), selected =>
             catalogHref("workshops", { pricing: route.pricing, category: selected, zone: selected ? zone : "" }))}
-      ${cards ? `<div class="workshop-list">${cards}</div>` : '<p class="empty-panel">目前沒有符合的場次。</p>'}
+      ${cards ? `<div class="workshop-list">${cards}</div>` : `<p class="empty-panel">${t("目前沒有符合的場次。")}</p>`}
       ${dataNote(state)}`;
   }
 
   function workshopSlotStatus(slot) {
     if (!slot.capacity) return `<span class="slot-status">${escapeHtml(slot.text)}</span>`;
     const split = slot.seatSplit
-      ? `<span class="slot-seat-split"><span>免費 ${escapeHtml(slot.seatSplit.free)}</span><span>自費 ${escapeHtml(slot.seatSplit.paid)}</span></span>` : "";
+      ? `<span class="slot-seat-split"><span>${t`免費 ${escapeHtml(slot.seatSplit.free)} 位`}</span><span>${t`自費 ${escapeHtml(slot.seatSplit.paid)} 位`}</span></span>` : "";
     return `<div class="slot-status">
-      <span class="slot-count">${icon("people")}<span>剩 <strong>${slot.remaining}</strong> / ${slot.capacity} 席</span></span>
+      <span class="slot-count">${icon("people")}<span>${t`剩 ${`<strong>${slot.remaining}</strong>`} / ${slot.capacity} 席`}</span></span>
       ${renderMeter(slot.remaining, slot.capacity)}
-      ${slot.booked ? `<small class="slot-booked"><span>已報名 ${slot.booked} 位</span>${split}</small>` : ""}
-      ${slot.note ? `<small class="slot-note">${escapeHtml(slot.note)}</small>` : ""}
+      ${slot.booked ? `<small class="slot-booked"><span>${t`已報名 ${slot.booked} 位`}</span>${split}</small>` : ""}
+      ${slot.note ? `<small class="slot-note">${display(slot.note)}</small>` : ""}
     </div>`;
   }
 
@@ -1075,13 +1108,13 @@
     const sessions = state.sessions.filter(session => session.mode !== "archived");
     const activity = sessions.find(session => session.id === route.sessionId);
     if (!activity) {
-      return pageHeading("活動介紹", "目前找不到這項活動。")
-        + `<a class="button button-outline" href="${catalogHref("workshops", { pricing: route.pricing })}">返回手作報名</a>`;
+      return pageHeading(t("活動介紹"), t("目前找不到這項活動。"))
+        + `<a class="button button-outline" href="${catalogHref("workshops", { pricing: route.pricing })}">${t("返回手作報名")}</a>`;
     }
 
     const key = activityKey(activity);
     const group = sessions.filter(session => activityKey(session) === key);
-    const description = activity.description || group.find(session => session.description)?.description || "活動詳細內容待公布。";
+    const description = activity.description || group.find(session => session.description)?.description || t("活動詳細內容待公布。");
     const now = nowInTaipei();
     const quota = bookingRules.freeQuota(state, currentAccount.id);
     return `<div class="activity-page">
@@ -1089,14 +1122,14 @@
         ${renderWorkshopVisual(activity)}
         <div class="activity-summary-text">
           <p class="category-label">${escapeHtml(categoryLabel(activity))}</p>
-          <h1 id="activity-title">${escapeHtml(activity.name)}</h1>
-          <p class="location">${icon("pin")} ${escapeHtml(activity.location)}</p>
-          <p class="activity-description">${escapeHtml(description)}</p>
-          <a class="button button-primary" href="${catalogHref("workshops", route)}">回到這個活動的報名 ${icon("arrow")}</a>
+          <h1 id="activity-title">${display(activity.name)}</h1>
+          <p class="location">${icon("pin")} ${display(activity.location)}</p>
+          <p class="activity-description">${display(description)}</p>
+          <a class="button button-primary" href="${catalogHref("workshops", route)}">${t("回到這個活動的報名")} ${icon("arrow")}</a>
         </div>
       </section>
       <section class="timeline-panel" aria-labelledby="activity-slots-title">
-        <div class="panel-heading"><h2 id="activity-slots-title">活動場次</h2></div>
+        <div class="panel-heading"><h2 id="activity-slots-title">${t("活動場次")}</h2></div>
         <ul class="slot-list activity-slots">${group.map(session => `<li class="slot">
           <time class="slot-time">${icon("clock")}${timeRange(session)}</time>
           ${workshopSlotStatus(workshopSlot(state, session, now, quota, route.pricing))}
@@ -1107,52 +1140,52 @@
   }
 
   function paidLabel(count, fee) {
-    if (!count) return "0 位";
-    return fee == null ? count + " 位 · 金額待廠商確認" : count + " 位 · " + currency(count * fee);
+    if (!count) return t`${0} 位`;
+    return fee == null ? t`${count} 位 · 金額待廠商確認` : t`${count} 位 · ${currency(count * fee)}`;
   }
 
   function renderBookings(state) {
-    const heading = pageHeading("我的報名", "", "ticket");
+    const heading = pageHeading(t("我的報名"), "", "ticket");
     const records = accountBookings(state);
     const quota = bookingRules.freeQuota(state, currentAccount.id);
     const arrived = state.entrance.includes(currentAccount.id);
     return heading + `<div class="booking-identity">
-        <div class="booking-family"><span class="page-icon">${icon("people")}</span><div><strong>${escapeHtml(currentAccount.name)}</strong>
-          <p>${icon(arrived ? "check" : "clock")} ${arrived ? "家庭日入口已報到" : "家庭日入口尚未報到"}</p></div></div>
+        <div class="booking-family"><span class="page-icon">${icon("people")}</span><div><strong>${display(currentAccount.name)}</strong>
+          <p>${icon(arrived ? "check" : "clock")} ${arrived ? t("家庭日入口已報到") : t("家庭日入口尚未報到")}</p></div></div>
         ${renderFreePass(quota)}
         <div class="booking-identity-actions">
-          ${records.length ? `<a class="button button-outline" href="#workshops">${icon("craft")} 繼續報名</a>` : ""}
-          <button class="button button-primary" type="button" data-action="qr">${icon("qr")} 我的 QR Code</button>
+          ${records.length ? `<a class="button button-outline" href="#workshops">${icon("craft")} ${t("繼續報名")}</a>` : ""}
+          <button class="button button-primary" type="button" data-action="qr">${icon("qr")} ${t("我的 QR Code")}</button>
         </div>
       </div>` + (records.length
       ? `<div class="booking-list">${records.map(({ session, record }) => `<article class="booking-card">
           <div class="booked-activity">${renderWorkshopVisual(session)}
-            <div><p class="category-label">${escapeHtml(session.mode === "archived" ? "舊版示範場次" : categoryLabel(session))}</p><h2>${escapeHtml(session.name)}</h2>
+            <div><p class="category-label">${escapeHtml(session.mode === "archived" ? t("舊版示範場次") : categoryLabel(session))}</p><h2>${display(session.name)}</h2>
               <p class="location">${icon("clock")} ${timeRange(session)}</p>
-              <p class="location">${icon("pin")} ${escapeHtml(session.location)}</p></div>
+              <p class="location">${icon("pin")} ${display(session.location)}</p></div>
           </div>
           <dl class="booking-facts">
-            <div><dt>${icon("people")} 已報名</dt><dd>${record.seats} 位</dd></div>
-            <div><dt>${icon("ticket")} 免費</dt><dd>${record.freeSeats} 位</dd></div>
-            <div><dt>自費</dt><dd>${paidLabel(record.paidSeats, record.fee)}
-              ${record.paidOnsite ? '<small class="onsite-receipt">已現場付款</small>' : ""}</dd></div>
-            <div><dt>${icon("check")} 已報到</dt><dd>${record.checkedIn} / ${record.seats} 位
+            <div><dt>${icon("people")} ${t("已報名")}</dt><dd>${t`${record.seats} 位`}</dd></div>
+            <div><dt>${icon("ticket")} ${t("免費")}</dt><dd>${t`${record.freeSeats} 位`}</dd></div>
+            <div><dt>${t("自費")}</dt><dd>${paidLabel(record.paidSeats, record.fee)}
+              ${record.paidOnsite ? `<small class="onsite-receipt">${t("已現場付款")}</small>` : ""}</dd></div>
+            <div><dt>${icon("check")} ${t("已報到")}</dt><dd>${t`${record.checkedIn} / ${record.seats} 位`}
               ${renderMeter(record.checkedIn, record.seats)}</dd></div>
           </dl>
           <div class="booking-change">
             ${record.checkedIn > 0
-              ? '<p class="booking-change-note">已有報到，無法取消或更改</p>'
+              ? `<p class="booking-change-note">${t("已有報到，無法取消或更改")}</p>`
               : `<button class="button button-outline button-small" type="button" data-action="cancel-booking"
-                data-session="${escapeHtml(session.id)}" aria-label="取消或更改報名，${escapeHtml(session.name)}">取消或更改報名</button>`}
+                data-session="${escapeHtml(session.id)}" aria-label="${t`取消或更改報名，${display(session.name)}`}">${t("取消或更改報名")}</button>`}
           </div>
         </article>`).join("")}</div>`
-      : '<div class="empty-panel"><p>目前沒有手作報名。</p><a class="button button-primary" href="#workshops">看手作場次</a></div>');
+      : `<div class="empty-panel"><p>${t("目前沒有手作報名。")}</p><a class="button button-primary" href="#workshops">${t("看手作場次")}</a></div>`);
   }
 
   function staffResult(state) {
     if (ui.lookupCode === null) return "";
     const account = demo.accounts.find(item => item.code === ui.lookupCode);
-    if (!account) return '<p class="inline-error" role="alert">找不到此 QR Code。請重新讀取或檢查代碼。</p>';
+    if (!account) return `<p class="inline-error" role="alert">${t("找不到此 QR Code。請重新讀取或檢查代碼。")}</p>`;
 
     const session = state.sessions.find(item => item.id === ui.staffSession);
     const record = session && bookingRules.getBooking(state, account.id, session.id);
@@ -1160,24 +1193,24 @@
       if (canPayOnsite(session, scheduleNow())) {
         const remaining = bookingRules.remainingSeats(state, session);
         if (remaining > 0) return renderOnsiteCheckin(account, session, remaining);
-        return '<p class="inline-error" role="alert">此場次已額滿，無法現場加報。</p>';
+        return `<p class="inline-error" role="alert">${t("此場次已額滿，無法現場加報。")}</p>`;
       }
-      return '<p class="inline-error" role="alert">此帳號沒有這一場的報名紀錄。</p>';
+      return `<p class="inline-error" role="alert">${t("此帳號沒有這一場的報名紀錄。")}</p>`;
     }
 
     const done = session ? record.checkedIn >= record.seats : state.entrance.includes(account.id);
     const remaining = record ? record.seats - record.checkedIn : 0;
-    const message = done ? (session ? "此場次已全數報到。" : "此帳號已完成家庭日入場報到。") : "";
+    const message = done ? (session ? t("此場次已全數報到。") : t("此帳號已完成家庭日入場報到。")) : "";
     return `<div class="checkin-result">
-      <div><p class="category-label">${session ? escapeHtml(session.name) + " · " + timeRange(session) : "家庭日入場"}</p>
-        <h2><span class="page-icon">${icon("people")}</span>${escapeHtml(account.name)}</h2>
-        ${record ? `<p>已報名 <strong>${record.seats} 位</strong> · 已報到 <strong>${record.checkedIn} 位</strong></p>
+      <div><p class="category-label">${session ? display(session.name) + " · " + timeRange(session) : t("家庭日入場")}</p>
+        <h2><span class="page-icon">${icon("people")}</span>${display(account.name)}</h2>
+        ${record ? `<p>${t`已報名 ${`<strong>${t`${record.seats} 位`}</strong>`} · 已報到 ${`<strong>${t`${record.checkedIn} 位`}</strong>`}`}</p>
           ${renderMeter(record.checkedIn, record.seats)}` : ""}
-        ${record?.paidOnsite ? `<p class="onsite-receipt">現場已收 ${currency(record.fee * record.paidSeats)}</p>` : ""}
+        ${record?.paidOnsite ? `<p class="onsite-receipt">${t`現場已收 ${currency(record.fee * record.paidSeats)}`}</p>` : ""}
       </div>
       ${done ? `<p class="success-text">${icon("check")} ${message}</p>` : `<form id="confirm-checkin" class="confirm-checkin">
-        ${record ? `<label>本次報到人數<input id="checkin-count" type="number" value="${remaining}" min="1" max="${remaining}" required></label>` : ""}
-        <button class="button button-primary" type="submit">${icon("check")} 確認報到</button>
+        ${record ? `<label>${t("本次報到人數")}<input id="checkin-count" type="number" value="${remaining}" min="1" max="${remaining}" required></label>` : ""}
+        <button class="button button-primary" type="submit">${icon("check")} ${t("確認報到")}</button>
       </form>`}
     </div>`;
   }
@@ -1185,15 +1218,15 @@
   function renderOnsiteCheckin(account, session, remaining) {
     const fee = session.fee ?? null;
     return `<div class="checkin-result onsite-result">
-      <div><p class="category-label">現場自費報到</p><h2>${escapeHtml(account.name)}</h2>
-        <p>${escapeHtml(session.name)} · ${timeRange(session)} · 剩 <strong>${remaining} 席</strong></p>
+      <div><p class="category-label">${t("現場自費報到")}</p><h2>${display(account.name)}</h2>
+        <p>${display(session.name)} · ${timeRange(session)} · <strong>${t`剩 ${remaining} 席`}</strong></p>
       </div>
       <form class="onsite-form" id="onsite-checkin" data-fee="${fee ?? ""}">
-        <label>參加人數<input name="seats" type="number" min="1" max="${remaining}" step="1" value="1" required></label>
-        <label>每人費用（NT$）<input name="unitFee" type="number" min="1" step="1" value="${fee ?? ""}"
-          ${fee !== null ? "readonly" : 'placeholder="輸入現場確認金額" required'}></label>
-        <p class="onsite-total">本次應收 <output name="total">${fee === null ? "待輸入" : currency(fee)}</output></p>
-        <button class="button button-primary" type="submit"${fee === null ? " disabled" : ""}>${icon("check")} 確認收費並報到</button>
+        <label>${t("參加人數")}<input name="seats" type="number" min="1" max="${remaining}" step="1" value="1" required></label>
+        <label>${t("每人費用（NT$）")}<input name="unitFee" type="number" min="1" step="1" value="${fee ?? ""}"
+          ${fee !== null ? "readonly" : `placeholder="${t("輸入現場確認金額")}" required`}></label>
+        <p class="onsite-total">${t("本次應收")} <output name="total">${fee === null ? t("待輸入") : currency(fee)}</output></p>
+        <button class="button button-primary" type="submit"${fee === null ? " disabled" : ""}>${icon("check")} ${t("確認收費並報到")}</button>
       </form>
     </div>`;
   }
@@ -1202,7 +1235,7 @@
     const { seats, unitFee, total } = form.elements;
     const amount = seats.valueAsNumber * unitFee.valueAsNumber;
     const valid = seats.validity.valid && unitFee.validity.valid && Number.isSafeInteger(amount);
-    total.value = valid ? currency(amount) : "待確認";
+    total.value = valid ? currency(amount) : t("待確認");
     form.querySelector('button[type="submit"]').disabled = !valid || form.dataset.submitting === "true";
   }
 
@@ -1222,14 +1255,14 @@
     try {
       await updateState(state => {
         if (!isCurrent() || !form.isConnected || !canCheckInSession(state, sessionId)) {
-          throw new Error("報到資料已更新，請重新確認場次和家庭。");
+          throw new Error(t("報到資料已更新，請重新確認場次和家庭。"));
         }
         const session = state.sessions.find(item => item.id === sessionId);
-        if (!canPayOnsite(session, scheduleNow())) throw new Error("此場次目前無法現場自費報到。");
+        if (!canPayOnsite(session, scheduleNow())) throw new Error(t("此場次目前無法現場自費報到。"));
         return bookingRules.reserveOnsitePaid(state, account.id, sessionId, { seats, unitFee, expectedFee });
       });
       if (!isCurrent()) return;
-      ui.staffMessage = `已收 ${currency(unitFee * seats)}，${seats} 位已報到。`;
+      ui.staffMessage = t`已收 ${currency(unitFee * seats)}，${seats} 位已報到。`;
     } catch (error) {
       if (!isCurrent()) return;
       ui.staffMessage = error.message;
@@ -1239,47 +1272,47 @@
 
   function renderImport(state) {
     return `<section class="staff-panel import-panel" aria-labelledby="import-title">
-      <div class="panel-heading"><h2 id="import-title">場次資料匯入</h2><a class="text-link" href="sessions.example.json" download="family-day-sessions.example.json">${icon("download")} JSON 範例</a></div>
-      <p>匯入活動名稱、時間、地點與每場名額。目前有 ${state.sessions.filter(session => session.mode !== "archived").length} 個場次與時段。</p>
-      <label class="file-label">選擇場次 JSON<input id="import-file" type="file" accept=".json,application/json"></label>
-      ${ui.importMessage ? `<p class="form-message" role="status">${escapeHtml(ui.importMessage)}</p>` : ""}
-      ${ui.importPreview ? `<div class="import-preview"><strong>預覽 ${ui.importPreview.length} 個場次</strong>
-        <ul>${ui.importPreview.slice(0, 4).map(session => `<li>${timeRange(session)} · ${escapeHtml(session.name)} · ${session.capacity} 席</li>`).join("")}</ul>
-        <button class="button button-primary" type="button" data-action="apply-import">套用場次</button></div>` : ""}
+      <div class="panel-heading"><h2 id="import-title">${t("場次資料匯入")}</h2><a class="text-link" href="sessions.example.json" download="family-day-sessions.example.json">${icon("download")} ${t("JSON 範例")}</a></div>
+      <p>${t`匯入活動名稱、時間、地點與每場名額。目前有 ${state.sessions.filter(session => session.mode !== "archived").length} 個場次與時段。`}</p>
+      <label class="file-label">${t("選擇場次 JSON")}<input id="import-file" type="file" accept=".json,application/json"></label>
+      ${ui.importMessage ? `<p class="form-message" role="status">${display(ui.importMessage)}</p>` : ""}
+      ${ui.importPreview ? `<div class="import-preview"><strong>${t`預覽 ${ui.importPreview.length} 個場次`}</strong>
+        <ul>${ui.importPreview.slice(0, 4).map(session => `<li>${timeRange(session)} · ${display(session.name)} · ${t`本場 ${session.capacity} 席`}</li>`).join("")}</ul>
+        <button class="button button-primary" type="button" data-action="apply-import">${t("套用場次")}</button></div>` : ""}
     </section>`;
   }
 
   function renderStaff(state) {
     const vendor = currentAccount.role === "vendor";
     const heading = vendor
-      ? pageHeading("攤位報到", "風土博覽會", "market")
-      : pageHeading("活動工作人員報到", "選入口或場次後掃碼", "qr");
+      ? pageHeading(t("攤位報到"), t("風土博覽會"), "market")
+      : pageHeading(t("活動工作人員報到"), t("選入口或場次後掃碼"), "qr");
     const bookedIds = new Set(state.bookings.map(booking => booking.sessionId));
     const sessions = state.sessions.filter(session => session.mode !== "archived"
       && (session.mode === "registration" || bookedIds.has(session.id))
       && (!vendor || session.category === currentAccount.category));
-    if (vendor && !sessions.length) return heading + '<p class="empty-panel">目前沒有可報到的攤位場次。</p>';
+    if (vendor && !sessions.length) return heading + `<p class="empty-panel">${t("目前沒有可報到的攤位場次。")}</p>`;
 
     if ((vendor || ui.staffSession) && !sessions.some(session => session.id === ui.staffSession)) {
       ui.staffSession = vendor ? sessions[0].id : "";
       ui.lookupCode = null;
     }
     const options = sessions.map(session => `<option value="${session.id}" ${ui.staffSession === session.id ? "selected" : ""}>
-      ${escapeHtml(session.name)} · ${timeRange(session)}</option>`).join("");
+      ${display(session.name)} · ${timeRange(session)}</option>`).join("");
     return `${heading}
-      <section class="staff-panel" aria-label="掃碼報到">
+      <section class="staff-panel" aria-label="${t("掃碼報到")}">
         <form id="lookup-form" class="staff-form">
-          <label>${vendor ? "手作場次" : "報到類型"}<select name="staff-session" id="staff-session">
-            ${vendor ? "" : '<option value="">家庭日入場</option>'}
-            <optgroup label="手作場次">${options}</optgroup></select></label>
-          <label>QR Code 代碼<input id="staff-code" name="code" type="text" autocomplete="off" spellcheck="false" placeholder="輸入 QR Code 代碼" value="${escapeHtml(ui.staffCode)}" required></label>
-          <button class="button button-primary" type="submit">${icon("qr")} 查詢報名</button>
+          <label>${vendor ? t("手作場次") : t("報到類型")}<select name="staff-session" id="staff-session">
+            ${vendor ? "" : `<option value="">${t("家庭日入場")}</option>`}
+            <optgroup label="${t("手作場次")}">${options}</optgroup></select></label>
+          <label>${t("QR Code 代碼")}<input id="staff-code" name="code" type="text" autocomplete="off" spellcheck="false" placeholder="${t("輸入 QR Code 代碼")}" value="${escapeHtml(ui.staffCode)}" required></label>
+          <button class="button button-primary" type="submit">${icon("qr")} ${t("查詢報名")}</button>
         </form>
         <div class="scan-actions">
-          <label class="button button-quiet file-button">${icon("qr")} 讀取 QR Code 圖片
+          <label class="button button-quiet file-button">${icon("qr")} ${t("讀取 QR Code 圖片")}
             <input id="qr-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp"></label>
         </div>
-        ${ui.staffMessage ? `<p class="form-message" role="status">${escapeHtml(ui.staffMessage)}</p>` : ""}
+        ${ui.staffMessage ? `<p class="form-message" role="status">${display(ui.staffMessage)}</p>` : ""}
         <div id="staff-result" class="staff-result" aria-live="polite">${staffResult(state)}</div>
         ${renderDemoScans("checkin-demo")}
       </section>
@@ -1288,9 +1321,9 @@
 
   function renderDemoScans(action) {
     return `<div class="demo-scan-actions">
-      <span>測試掃碼</span>
+      <span>${t("測試掃碼")}</span>
       ${demo.accounts.map(family => `<button class="button button-quiet button-small" type="button" data-action="${action}"
-        data-family="${escapeHtml(family.id)}">${escapeHtml(family.name)}</button>`).join("")}
+        data-family="${escapeHtml(family.id)}">${display(family.name)}</button>`).join("")}
     </div>`;
   }
 
@@ -1329,32 +1362,32 @@
     received.sort((first, second) => (second.timestamp || 0) - (first.timestamp || 0));
 
     return `<div class="meal-statistics-header">
-      <h2 id="meal-statistics-title">${icon("meal")} 領餐統計</h2>
-      <button class="button button-outline button-small" type="button" data-action="export-meal-report">${icon("download")} 匯出 Excel</button>
+      <h2 id="meal-statistics-title">${icon("meal")} ${t("領餐統計")}</h2>
+      <button class="button button-outline button-small" type="button" data-action="export-meal-report">${icon("download")} ${t("匯出 Excel")}</button>
       </div>
       <dl class="meal-totals">
-        <div><dt>${icon("meal")} 總應領</dt><dd><strong>${expected}</strong> 份</dd></div>
-        <div><dt>${icon("check")} 已領取</dt><dd><strong>${collected}</strong> 份</dd></div>
-        <div><dt>${icon("clock")} 剩餘</dt><dd><strong>${expected - collected}</strong> 份</dd></div>
+        <div><dt>${icon("meal")} ${t("總應領")}</dt><dd>${t`${`<strong>${expected}</strong>`} 份`}</dd></div>
+        <div><dt>${icon("check")} ${t("已領取")}</dt><dd>${t`${`<strong>${collected}</strong>`} 份`}</dd></div>
+        <div><dt>${icon("clock")} ${t("剩餘")}</dt><dd>${t`${`<strong>${expected - collected}</strong>`} 份`}</dd></div>
       </dl>
       ${renderMeter(collected, expected)}
       <div class="meal-family-group meal-pending">
-        <h3>尚未領取的家庭 <span>${pending.length} 戶</span></h3>
+        <h3>${t("尚未領取的家庭")} <span>${t`${pending.length} 戶`}</span></h3>
         ${pending.length ? `<ul class="meal-family-list meal-pending-list">${pending.map(({ family, portions }) => `<li>
-          <div><strong>${escapeHtml(family.name)}</strong><small>${escapeHtml(family.employeeNumber)}</small></div>
-          <strong>${portions} 份</strong>
-        </li>`).join("")}</ul>` : `<p>${expected ? "應領便當已全數領取。" : "目前沒有應領便當的家庭。"}</p>`}
+          <div><strong>${display(family.name)}</strong><small>${escapeHtml(family.employeeNumber)}</small></div>
+          <strong>${t`${portions} 份`}</strong>
+        </li>`).join("")}</ul>` : `<p>${expected ? t("應領便當已全數領取。") : t("目前沒有應領便當的家庭。")}</p>`}
       </div>
       <div class="meal-family-group meal-received">
-        <h3>已領取的家庭 <span>${received.length} 戶</span>${received.length ? '<span>台北時間</span>' : ""}</h3>
+        <h3>${t("已領取的家庭")} <span>${t`${received.length} 戶`}</span>${received.length ? `<span>${t("台北時間")}</span>` : ""}</h3>
         ${received.length ? `<ul class="meal-family-list meal-received-list">${received.map(({ family, portions, timestamp }) => `<li>
-          <div><strong>${escapeHtml(family.name)}</strong><small>${escapeHtml(family.employeeNumber)}</small></div>
-          <div class="meal-received-details"><strong>${portions} 份</strong>
+          <div><strong>${display(family.name)}</strong><small>${escapeHtml(family.employeeNumber)}</small></div>
+          <div class="meal-received-details"><strong>${t`${portions} 份`}</strong>
             ${Number.isFinite(timestamp)
               ? `<time datetime="${new Date(timestamp).toISOString()}">${icon("clock")} ${mealPickupClock.format(timestamp)}</time>`
-              : '<small>時間未記錄</small>'}
+              : `<small>${t("時間未記錄")}</small>`}
           </div>
-        </li>`).join("")}</ul>` : '<p>目前還沒有家庭領取便當。</p>'}
+        </li>`).join("")}</ul>` : `<p>${t("目前還沒有家庭領取便當。")}</p>`}
       </div>`;
   }
 
@@ -1368,18 +1401,18 @@
     }));
     button.disabled = true;
     try {
-      const file = await window.FamilyDayMealReport.create(rows);
+      const file = await window.FamilyDayMealReport.create(rows, locale.language);
       if (currentAccount !== staff) return;
       const url = URL.createObjectURL(file);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "領餐統計_" + nowInTaipei().date + ".xlsx";
+      link.download = t("領餐統計_") + nowInTaipei().date + ".xlsx";
       document.body.append(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      if (currentAccount === staff) showToast("無法匯出領餐統計，請再試一次。");
+      if (currentAccount === staff) showToast(t("無法匯出領餐統計，請再試一次。"));
     } finally {
       button.disabled = false;
     }
@@ -1388,37 +1421,37 @@
   function mealResult(state) {
     if (!ui.mealCode) return "";
     const family = demo.accounts.find(account => account.code === ui.mealCode);
-    if (!family) return '<p class="inline-error">查無此家庭 QR Code。</p>';
+    if (!family) return `<p class="inline-error">${t("查無此家庭 QR Code。")}</p>`;
 
     const pickup = mealPickup(state, family.id);
     const portions = pickup?.portions ?? familyMealPortions(state, family);
-    if (!Number.isSafeInteger(portions) || portions < 0) return '<p class="inline-error">此家庭暫無應領便當資料。</p>';
+    if (!Number.isSafeInteger(portions) || portions < 0) return `<p class="inline-error">${t("此家庭暫無應領便當資料。")}</p>`;
 
     return `<div class="checkin-result meal-result">
       <div>
-        <h2><span class="page-icon">${icon("meal")}</span>${escapeHtml(family.name)}</h2>
-        <p class="meal-portions">應領 <strong>${portions}</strong> 份便當</p>
-        <p class="meal-status${pickup ? " meal-status-done" : ""}">${pickup ? icon("check") + " 已領取" : portions === 0 ? "無需領餐" : "尚未領取"}</p>
+        <h2><span class="page-icon">${icon("meal")}</span>${display(family.name)}</h2>
+        <p class="meal-portions">${t`應領 ${`<strong>${portions}</strong>`} 份便當`}</p>
+        <p class="meal-status${pickup ? " meal-status-done" : ""}">${pickup ? icon("check") + " " + t("已領取") : portions === 0 ? t("無需領餐") : t("尚未領取")}</p>
       </div>
-      ${pickup || portions === 0 ? "" : `<form id="confirm-meal" data-portions="${portions}"><button class="button button-primary" type="submit">${icon("check")} 確認領餐</button></form>`}
+      ${pickup || portions === 0 ? "" : `<form id="confirm-meal" data-portions="${portions}"><button class="button button-primary" type="submit">${icon("check")} ${t("確認領餐")}</button></form>`}
     </div>`;
   }
 
   function renderMeal(state) {
-    return `${pageHeading("便當領取", "每戶一次領取", "meal")}
+    return `${pageHeading(t("便當領取"), t("每戶一次領取"), "meal")}
       <div class="meal-workspace">
-      <section class="staff-panel meal-panel" aria-label="領餐掃碼">
+      <section class="staff-panel meal-panel" aria-label="${t("領餐掃碼")}">
         <form id="meal-lookup" class="staff-form meal-form">
-          <label>家庭 QR Code 代碼<input id="meal-code" name="code" type="text" autocomplete="off" spellcheck="false"
+          <label>${t("家庭 QR Code 代碼")}<input id="meal-code" name="code" type="text" autocomplete="off" spellcheck="false"
             autocapitalize="characters" maxlength="80" value="${escapeHtml(ui.mealCode)}" required></label>
-          <button class="button button-primary" type="submit">${icon("qr")} 查詢領餐</button>
+          <button class="button button-primary" type="submit">${icon("qr")} ${t("查詢領餐")}</button>
         </form>
         <div class="scan-actions">
-          <button class="button button-outline" type="button" data-action="meal-camera">${icon("camera")} 開啟相機掃描</button>
-          <label class="button button-quiet file-button">${icon("qr")} 讀取 QR Code 圖片
+          <button class="button button-outline" type="button" data-action="meal-camera">${icon("camera")} ${t("開啟相機掃描")}</button>
+          <label class="button button-quiet file-button">${icon("qr")} ${t("讀取 QR Code 圖片")}
             <input id="meal-qr-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp"></label>
         </div>
-        <video class="meal-video" id="meal-video" autoplay playsinline muted hidden aria-label="領餐掃碼相機預覽"></video>
+        <video class="meal-video" id="meal-video" autoplay playsinline muted hidden aria-label="${t("領餐掃碼相機預覽")}"></video>
         <p id="meal-error" class="inline-error" role="alert" hidden></p>
         <div id="meal-result" class="staff-result" aria-live="polite">${mealResult(state)}</div>
         ${renderDemoScans("meal-demo")}
@@ -1428,11 +1461,11 @@
       </section>
       </div>
       ${canImportMealRoster() ? `<details class="staff-panel meal-panel meal-import-panel">
-        <summary>便當名單匯入</summary>
+        <summary>${t("便當名單匯入")}</summary>
         <div class="meal-import-content">
-          <p>用第一個工作表的「員工編號」與「家庭日報名人數」更新列出的家庭。每位報名者計 1 份便當。</p>
-          <a class="text-link" href="meal-roster.example.xlsx" download="便當名單匯入範例.xlsx">${icon("download")} 下載 Excel 範例</a>
-          <label class="file-label">選擇 Excel 名單<input id="meal-import-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+          <p>${t("用第一個工作表的「員工編號」與「家庭日報名人數」更新列出的家庭。每位報名者計 1 份便當。")}</p>
+          <a class="text-link" href="meal-roster.example.xlsx" download="${t("便當名單匯入範例.xlsx")}">${icon("download")} ${t("下載 Excel 範例")}</a>
+          <label class="file-label">${t("選擇 Excel 名單")}<input id="meal-import-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
           <p id="meal-import-message" class="form-message" role="status" hidden></p>
           <div id="meal-import-preview">${mealImportPreview(ui.mealImportRows)}</div>
         </div>
@@ -1450,7 +1483,7 @@
     for (const control of signedInControls) control.hidden = !isFamily();
     accountButton.hidden = showLogin;
     if (showLogin) {
-      document.title = pages.login + "｜台味旺得福";
+      document.title = t(pages.login) + t("｜台味旺得福");
       main.innerHTML = renderLogin();
       return;
     }
@@ -1461,13 +1494,13 @@
       workshops: renderWorkshops, activity: renderActivity, bookings: renderBookings,
       staff: renderStaff, vendor: renderStaff, meal: renderMeal
     };
-    document.title = page === "home" ? "台味旺得福｜2027 林口康橋家庭日" : pages[page] + "｜台味旺得福";
+    document.title = page === "home" ? t("台味旺得福｜2027 林口康橋家庭日") : t(pages[page]) + t("｜台味旺得福");
     const navPage = page === "activity" ? "workshops" : page;
     for (const item of document.querySelectorAll("[data-nav]")) {
       if (item.dataset.nav === navPage) item.setAttribute("aria-current", "page");
       else item.removeAttribute("aria-current");
     }
-    accountButton.textContent = currentAccount.name;
+    accountButton.textContent = t(currentAccount.name);
     if (page === "directory") {
       const route = currentRoute();
       const requestedArea = route.sessionId;
@@ -1497,31 +1530,31 @@
 
   function showDialog(title, content) {
     dialogContent.innerHTML = `<div class="dialog-heading"><h2 id="dialog-title">${title}</h2>
-      <button class="icon-button" type="button" data-action="close-dialog" aria-label="關閉">${icon("close")}</button></div>${content}`;
+      <button class="icon-button" type="button" data-action="close-dialog" aria-label="${t("關閉")}">${icon("close")}</button></div>${content}`;
     if (!dialog.open) dialog.showModal();
   }
 
   function renderLogin() {
     return `<section class="login-panel" aria-labelledby="login-title">
       <div class="login-branding">
-        <p>台味旺得福</p>
+        <p>${t("台味旺得福")}</p>
         <div class="poster-panel login-visual">
           <img src="assets/taiwanderful-main-visual-c.jpg" width="1330" height="1880" alt="" loading="lazy">
         </div>
       </div>
       <div class="login-card">
-        <h1 id="login-title">選擇示範角色</h1>
+        <h1 id="login-title">${t("選擇示範角色")}</h1>
         <div class="demo-role-list">
           ${Object.values(roles).map(role => `<button class="demo-role" type="button" data-action="demo-login" data-account="${role.accountId}">
             <span class="demo-role-icon">${icon(role.icon)}</span>
-            <span><strong>${role.name}</strong><small>${role.description}</small></span>${icon("arrow")}
+            <span><strong>${display(role.name)}</strong><small>${display(role.description)}</small></span>${icon("arrow")}
           </button>`).join("")}
         </div>
         <details class="demo-other-families">
-          <summary>其他示範家庭</summary>
+          <summary>${t("其他示範家庭")}</summary>
           <div class="dialog-actions">
             ${demo.accounts.slice(1).map(account => `<button class="button button-quiet button-small" type="button"
-              data-action="demo-login" data-account="${escapeHtml(account.id)}">${escapeHtml(account.name)}</button>`).join("")}
+              data-action="demo-login" data-account="${escapeHtml(account.id)}">${display(account.name)}</button>`).join("")}
           </div>
         </details>
       </div>
@@ -1529,9 +1562,9 @@
   }
 
   function showAccount() {
-    showDialog(roles[currentAccount.role].name, `<p class="form-hint">${escapeHtml(currentAccount.name)} · ${escapeHtml(currentAccount.employeeNumber)}</p>
-      <div class="dialog-actions">${isFamily() ? '<button class="button button-primary" data-action="qr" type="button">我的 QR Code</button>' : ""}
-      <button class="button button-quiet" data-action="logout" type="button">切換角色</button></div>`);
+    showDialog(t(roles[currentAccount.role].name), `<p class="form-hint">${display(currentAccount.name)} · ${escapeHtml(currentAccount.employeeNumber)}</p>
+      <div class="dialog-actions">${isFamily() ? `<button class="button button-primary" data-action="qr" type="button">${t("我的 QR Code")}</button>` : ""}
+      <button class="button button-quiet" data-action="logout" type="button">${t("切換角色")}</button></div>`);
   }
 
   async function showQr() {
@@ -1573,12 +1606,12 @@
     } catch { /* 校徽載入失敗時仍可出示家庭 QR Code。 */ }
     if (currentAccount !== account || route !== location.hash) return;
     const image = canvas.toDataURL("image/png");
-    showDialog("我的 QR Code", `<div class="qr-dialog">
-      <strong>${escapeHtml(account.name)}</strong>
-      <p>${icon("people")} 全家共用・入場、手作、領餐</p>
-      <div class="qr-frame"><img src="${image}" width="232" height="232" alt="中央有康橋校徽的家庭 QR Code"></div>
-      <p class="qr-reference">示範代碼 <code>${escapeHtml(account.code)}</code></p>
-      <a class="button button-quiet" href="${image}" download="family-day-qr.png">${icon("download")} 下載 QR Code</a>
+    showDialog(t("我的 QR Code"), `<div class="qr-dialog">
+      <strong>${display(account.name)}</strong>
+      <p>${icon("people")} ${t("全家共用・入場、手作、領餐")}</p>
+      <div class="qr-frame"><img src="${image}" width="232" height="232" alt="${t("中央有康橋校徽的家庭 QR Code")}"></div>
+      <p class="qr-reference">${t("示範代碼")} <code>${escapeHtml(account.code)}</code></p>
+      <a class="button button-quiet" href="${image}" download="family-day-qr.png">${icon("download")} ${t("下載 QR Code")}</a>
     </div>`);
   }
 
@@ -1586,20 +1619,20 @@
     const state = readState();
     const session = state.sessions.find(item => item.id === sessionId);
     if (!session || sessionEnded(session, nowInTaipei())) {
-      return showToast("此場次目前無法用這個方式報名。");
+      return showToast(t("此場次目前無法用這個方式報名。"));
     }
     try { bookingRules.quote(state, currentAccount.id, sessionId, 1, !paidOnly); }
     catch (error) { return showToast(error.message); }
 
     bookingDialog = { sessionId, paidOnly, quote: null };
-    showDialog(paidOnly ? "確認自費報名" : "確認課程報名", `<form id="booking-form" class="dialog-form">
-      <div class="booking-context"><strong id="booking-name">${escapeHtml(session.name)}</strong>
-        <span id="booking-location">${timeRange(session)} · ${escapeHtml(session.location)}</span><span id="booking-available"></span></div>
-      <label>參加人數<input id="seats" name="seats" type="number" min="1" max="${bookingRules.remainingSeats(state, session)}" value="1" required autofocus></label>
-      <label class="checkbox-label"><input id="use-free" name="use-free" type="checkbox"${paidOnly ? "" : " checked"}> 這場使用 1 席教職員免費名額</label>
+    showDialog(paidOnly ? t("確認自費報名") : t("確認課程報名"), `<form id="booking-form" class="dialog-form">
+      <div class="booking-context"><strong id="booking-name">${display(session.name)}</strong>
+        <span id="booking-location">${timeRange(session)} · ${display(session.location)}</span><span id="booking-available"></span></div>
+      <label>${t("參加人數")}<input id="seats" name="seats" type="number" min="1" max="${bookingRules.remainingSeats(state, session)}" value="1" required autofocus></label>
+      <label class="checkbox-label"><input id="use-free" name="use-free" type="checkbox"${paidOnly ? "" : " checked"}> ${t("這場使用 1 席教職員免費名額")}</label>
       <div id="booking-quote" aria-live="polite"></div>
       <p class="inline-error" id="booking-error" role="alert" hidden></p>
-      <button class="button button-primary" id="book-submit" type="submit">確認報名</button>
+      <button class="button button-primary" id="book-submit" type="submit">${t("確認報名")}</button>
     </form>`);
     refreshQuote();
   }
@@ -1611,29 +1644,29 @@
     const booking = bookingRules.getBooking(state, currentAccount.id, sessionId);
     if (!session || !booking || booking.checkedIn > 0) {
       render();
-      return showToast("這筆報名狀態已更新，請重新確認。");
+      return showToast(t("這筆報名狀態已更新，請重新確認。"));
     }
 
     const freeSeats = booking.freeSeats ?? 0;
     const paidSeats = booking.paidSeats ?? (booking.seats - freeSeats);
     const seatDetails = [
-      freeSeats ? `免費 ${freeSeats} 位` : "",
-      paidSeats ? `自費 ${paidSeats} 位` : ""
+      freeSeats ? t`免費 ${freeSeats} 位` : "",
+      paidSeats ? t`自費 ${paidSeats} 位` : ""
     ].filter(Boolean).join("・");
     const cancellationNote = session.mode === "archived"
-      ? "確認後會取消這筆舊版報名。"
-      : `取消後會釋出這筆報名的 ${booking.seats} 席。${freeSeats ? "這場使用的免費額度也會歸還。" : ""}`;
-    showDialog("取消或更改報名", `<form id="cancel-booking-form" class="dialog-form"
+      ? t("確認後會取消這筆舊版報名。")
+      : t`取消後會釋出這筆報名的 ${booking.seats} 席。${freeSeats ? t("這場使用的免費額度也會歸還。") : ""}`;
+    showDialog(t("取消或更改報名"), `<form id="cancel-booking-form" class="dialog-form"
         data-session="${escapeHtml(sessionId)}" data-booking-id="${escapeHtml(booking.bookingId)}">
-      <div class="booking-context"><strong>${escapeHtml(session.name)}</strong>
-        <span>${timeRange(session)} · ${escapeHtml(session.location)}</span>
-        <span>共 ${escapeHtml(booking.seats)} 位 · ${escapeHtml(seatDetails)}</span></div>
+      <div class="booking-context"><strong>${display(session.name)}</strong>
+        <span>${timeRange(session)} · ${display(session.location)}</span>
+        <span>${t`共 ${escapeHtml(booking.seats)} 位 · ${escapeHtml(seatDetails)}`}</span></div>
       <p>${escapeHtml(cancellationNote)}</p>
       <p class="inline-error" id="cancel-booking-error" role="alert" hidden></p>
       <div class="dialog-actions">
-        <button class="button button-outline" type="button" data-action="close-dialog" autofocus>保留報名</button>
-        <button class="button button-outline button-danger" type="submit" value="cancel">只取消報名</button>
-        <button class="button button-primary" type="submit" value="reselect">取消並重選</button>
+        <button class="button button-outline" type="button" data-action="close-dialog" autofocus>${t("保留報名")}</button>
+        <button class="button button-outline button-danger" type="submit" value="cancel">${t("只取消報名")}</button>
+        <button class="button button-primary" type="submit" value="reselect">${t("取消並重選")}</button>
       </div>
     </form>`);
   }
@@ -1647,7 +1680,7 @@
     try {
       await updateState(state => {
         if (currentAccount !== family || !form.isConnected || !dialog.open || currentPage() !== "bookings") {
-          throw new Error("請重新確認取消報名。");
+          throw new Error(t("請重新確認取消報名。"));
         }
         return bookingRules.cancel(state, family.id, session, expectedId);
       });
@@ -1659,7 +1692,7 @@
         render();
         main.focus({ preventScroll: true });
       }
-      showToast("已取消報名。");
+      showToast(t("已取消報名。"));
     } catch (error) {
       if (currentAccount === family && form.isConnected && dialog.open) {
         fieldError("cancel-booking-error", error.message);
@@ -1691,31 +1724,31 @@
     seats.readOnly = freeOnly;
     if (freeOnly) seats.value = "1";
     if (session) {
-      const label = pricingLabel(session) || (bookingDialog.paidOnly ? "自費報名" : "");
-      document.getElementById("booking-available").textContent = [label, "本場剩 " + remaining + " 席"].filter(Boolean).join(" · ");
+      const label = t(pricingLabel(session)) || (bookingDialog.paidOnly ? t("自費報名") : "");
+      document.getElementById("booking-available").textContent = [label, t`本場剩 ${remaining} 席`].filter(Boolean).join(" · ");
       document.getElementById("booking-name").textContent = session.name;
       document.getElementById("booking-location").textContent = session.start + "–" + session.end + " · " + session.location;
     }
     try {
-      if (bookingDialog.paidOnly && freeOnly) throw new Error("此場已更新為免費場，請重新選擇場次。");
-      if (session && sessionEnded(session, nowInTaipei())) throw new Error("此場次已結束。");
+      if (bookingDialog.paidOnly && freeOnly) throw new Error(t("此場已更新為免費場，請重新選擇場次。"));
+      if (session && sessionEnded(session, nowInTaipei())) throw new Error(t("此場次已結束。"));
       const quote = bookingRules.quote(state, currentAccount.id, bookingDialog.sessionId, seats.valueAsNumber, freeOnly || free.checked);
       bookingDialog.quote = quote;
       submit.disabled = false;
       quoteArea.innerHTML = `<dl class="quote ${mixed ? "" : "quote-single"}">
-        ${mixed || freeOnly ? `<div><dt>免費</dt><dd>${quote.freeSeats} 位</dd></div>` : ""}
-        ${mixed || !freeOnly ? `<div><dt>自費</dt><dd>${paidLabel(quote.paidSeats, quote.fee)}</dd></div>` : ""}</dl>
+        ${mixed || freeOnly ? `<div><dt>${t("免費")}</dt><dd>${t`${quote.freeSeats} 位`}</dd></div>` : ""}
+        ${mixed || !freeOnly ? `<div><dt>${t("自費")}</dt><dd>${paidLabel(quote.paidSeats, quote.fee)}</dd></div>` : ""}</dl>
         ${blockedReason ? `<p class="form-hint">${escapeHtml(blockedReason)}</p>` : ""}
-        ${quote.paidSeats ? '<p class="form-hint">自費參加的付款方式依廠商公告。</p>' : ""}`;
+        ${quote.paidSeats ? `<p class="form-hint">${t("自費參加的付款方式依廠商公告。")}</p>` : ""}`;
     } catch (error) {
       bookingDialog.quote = null;
       submit.disabled = true;
-      quoteArea.innerHTML = `<p class="inline-error">${escapeHtml(error.message)}</p>`;
+      quoteArea.innerHTML = `<p class="inline-error">${display(error.message)}</p>`;
     }
   }
 
   function showToast(message) {
-    toast.textContent = message;
+    toast.textContent = t(message);
     toast.hidden = false;
     clearTimeout(toastTimeout);
     toastTimeout = setTimeout(() => { toast.hidden = true; }, 4500);
@@ -1724,11 +1757,11 @@
   function fieldError(id, message) {
     const node = document.getElementById(id);
     node.hidden = !message;
-    node.textContent = message;
+    node.textContent = t(message);
   }
 
   async function readQrFile(file) {
-    if (file.size > 8 * 1024 * 1024) throw new Error("請選擇 8 MB 以內的 QR Code 圖片。");
+    if (file.size > 8 * 1024 * 1024) throw new Error(t("請選擇 8 MB 以內的 QR Code 圖片。"));
     const url = URL.createObjectURL(file);
     try {
       const photo = new Image();
@@ -1744,7 +1777,7 @@
       context.drawImage(photo, 0, 0, canvas.width, canvas.height);
       const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
       const result = window.jsQR(pixels.data, pixels.width, pixels.height);
-      if (!result) throw new Error("讀不到 QR Code，請使用清楚的 QR Code 圖片。");
+      if (!result) throw new Error(t("讀不到 QR Code，請使用清楚的 QR Code 圖片。"));
       return result.data;
     } finally {
       URL.revokeObjectURL(url);
@@ -1784,7 +1817,7 @@
     document.getElementById("meal-qr-file").value = "";
     clearMealLookup();
     const normalized = code.trim().toUpperCase();
-    if (normalized.length > 80) return fieldError("meal-error", "查無此家庭 QR Code。");
+    if (normalized.length > 80) return fieldError("meal-error", t("查無此家庭 QR Code。"));
     ui.mealCode = normalized;
     document.getElementById("meal-code").value = normalized;
     refreshMealResult();
@@ -1798,13 +1831,13 @@
     form.querySelector('button[type="submit"]').disabled = true;
     try {
       await updateState(state => {
-        if (currentAccount !== staff || !isMealStaff()) throw new Error("請重新登入領餐工作台。");
-        if (mealPickup(state, family.id)) throw new Error("此家庭已領取便當。");
-        if (familyMealPortions(state, family) !== portions) throw new Error("應領份數已更新。請核對後再確認領餐。");
+        if (currentAccount !== staff || !isMealStaff()) throw new Error(t("請重新登入領餐工作台。"));
+        if (mealPickup(state, family.id)) throw new Error(t("此家庭已領取便當。"));
+        if (familyMealPortions(state, family) !== portions) throw new Error(t("應領份數已更新。請核對後再確認領餐。"));
         const receipt = { accountId: family.id, portions, staffId: staff.id, confirmedAt: new Date().toISOString() };
         return { ...state, mealPickups: [...(state.mealPickups ?? []), receipt] };
       });
-      if (currentAccount === staff) showToast("已確認領取 " + portions + " 份便當。");
+      if (currentAccount === staff) showToast(t`已確認領取 ${portions} 份便當。`);
     } catch (error) {
       if (currentAccount === staff && ui.mealCode === family.code) fieldError("meal-error", error.message);
     } finally {
@@ -1816,10 +1849,10 @@
     if (!rows) return "";
     const total = rows.reduce((sum, row) => sum + row.portions, 0);
     return `<div class="import-preview">
-      <strong>預覽 ${rows.length} 戶，共 ${total} 份便當</strong>
-      <ul>${rows.slice(0, 6).map(row => `<li>${escapeHtml(row.employeeNumber)} ・ ${row.portions} 份</li>`).join("")}</ul>
-      ${rows.length > 6 ? `<p class="form-message">另有 ${rows.length - 6} 戶。</p>` : ""}
-      <button class="button button-primary" type="button" data-action="apply-meal-import">套用便當名單</button>
+      <strong>${t`預覽 ${rows.length} 戶，共 ${total} 份便當`}</strong>
+      <ul>${rows.slice(0, 6).map(row => `<li>${escapeHtml(row.employeeNumber)} ・ ${t`${row.portions} 份`}</li>`).join("")}</ul>
+      ${rows.length > 6 ? `<p class="form-message">${t`另有 ${rows.length - 6} 戶。`}</p>` : ""}
+      <button class="button button-primary" type="button" data-action="apply-meal-import">${t("套用便當名單")}</button>
     </div>`;
   }
 
@@ -1829,12 +1862,12 @@
     return rows.map(row => {
       const key = row.employeeNumber.toUpperCase();
       const family = families.get(key);
-      const label = "第 " + row.rowNumber + " 列";
-      if (!family) throw new Error(label + "的員工編號查無家庭帳號。");
-      if (seen.has(key)) throw new Error(label + "的員工編號重複。");
+      const rowNumber = row.rowNumber;
+      if (!family) throw new Error(t`第 ${rowNumber} 列的員工編號查無家庭帳號。`);
+      if (seen.has(key)) throw new Error(t`第 ${rowNumber} 列的員工編號重複。`);
       seen.add(key);
       const pickup = mealPickup(state, family.id);
-      if (pickup && pickup.portions !== row.portions) throw new Error(label + "已領取 " + pickup.portions + " 份，請核對此筆份數。");
+      if (pickup && pickup.portions !== row.portions) throw new Error(t`第 ${rowNumber} 列已領取 ${pickup.portions} 份，請核對此筆份數。`);
       return { ...row, employeeNumber: family.employeeNumber };
     });
   }
@@ -1851,14 +1884,14 @@
     const preview = document.getElementById("meal-import-preview");
     preview.replaceChildren();
     const file = input.files[0];
-    showMealImportMessage(file ? "正在檢查 Excel 名單…" : "");
+    showMealImportMessage(file ? t("正在檢查 Excel 名單…") : "");
     if (!file) return;
     try {
       const rows = await window.FamilyDayMealRoster.read(file);
       if (!input.isConnected || input.files[0] !== file || !canImportMealRoster()) return;
       ui.mealImportRows = validateMealRoster(readState(), rows);
       preview.innerHTML = mealImportPreview(ui.mealImportRows);
-      showMealImportMessage("請核對預覽，再套用便當名單。");
+      showMealImportMessage(t("請核對預覽，再套用便當名單。"));
     } catch (error) {
       if (!input.isConnected || input.files[0] !== file) return;
       input.value = "";
@@ -1874,7 +1907,7 @@
     try {
       await updateState(state => {
         if (currentAccount !== staff || !canImportMealRoster() || ui.mealImportRows !== rows) {
-          throw new Error("此份名單的預覽已變動，請重新選擇檔案。");
+          throw new Error(t("此份名單的預覽已變動，請重新選擇檔案。"));
         }
         const updates = validateMealRoster(state, rows);
         const counts = Object.fromEntries(updates.map(row => [row.employeeNumber, row.portions]));
@@ -1884,7 +1917,7 @@
       ui.mealImportRows = null;
       document.getElementById("meal-import-file").value = "";
       document.getElementById("meal-import-preview").replaceChildren();
-      showMealImportMessage("已更新 " + rows.length + " 戶的便當份數。");
+      showMealImportMessage(t`已更新 ${rows.length} 戶的便當份數。`);
       refreshMealDashboard();
     } catch (error) {
       if (button.isConnected && ui.mealImportRows === rows) {
@@ -1902,7 +1935,7 @@
     stream?.getTracks().forEach(track => track.stop());
     video.srcObject = null;
     video.hidden = true;
-    button.innerHTML = icon("qr") + " 開啟相機掃描";
+    button.innerHTML = icon("qr") + " " + t("開啟相機掃描");
   }
 
   async function toggleMealCamera(button) {
@@ -1911,13 +1944,13 @@
     clearMealLookup();
     document.getElementById("meal-code").value = "";
     if (!navigator.mediaDevices?.getUserMedia) {
-      return fieldError("meal-error", "此環境無法使用相機，請讀取 QR Code 圖片或輸入代碼。");
+      return fieldError("meal-error", t("此環境無法使用相機，請讀取 QR Code 圖片或輸入代碼。"));
     }
 
     const video = document.getElementById("meal-video");
     const scanner = { video, button };
     mealCamera = scanner;
-    button.textContent = "停止相機掃描";
+    button.textContent = t("停止相機掃描");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
       if (mealCamera !== scanner) {
@@ -1945,7 +1978,7 @@
     } catch {
       if (mealCamera !== scanner) return;
       stopMealCamera();
-      fieldError("meal-error", "無法開啟相機，請確認相機權限，或讀取 QR Code 圖片。");
+      fieldError("meal-error", t("無法開啟相機，請確認相機權限，或讀取 QR Code 圖片。"));
     }
   }
 
@@ -2034,11 +2067,11 @@
           try {
             button.disabled = true;
             await updateState(state => {
-              if (currentAccount !== staff || ui.importPreview !== sessions) throw new Error("請重新預覽場次資料。");
+              if (currentAccount !== staff || ui.importPreview !== sessions) throw new Error(t("請重新預覽場次資料。"));
               return bookingRules.withSessions(state, sessions);
             });
             if (currentAccount !== staff || ui.importPreview !== sessions) return;
-            ui.importMessage = "已套用 " + sessions.length + " 個場次。";
+            ui.importMessage = t`已套用 ${sessions.length} 個場次。`;
             ui.importPreview = null;
           } catch (error) {
             if (currentAccount !== staff) return;
@@ -2079,16 +2112,16 @@
       submit.disabled = true;
       try {
         await updateState(state => {
-          if (currentAccount !== family) throw new Error("請重新登入並確認報名。");
+          if (currentAccount !== family) throw new Error(t("請重新登入並確認報名。"));
           const session = state.sessions.find(item => item.id === sessionId);
-          if (session && sessionEnded(session, nowInTaipei())) throw new Error("此場次已結束。");
+          if (session && sessionEnded(session, nowInTaipei())) throw new Error(t("此場次已結束。"));
           return bookingRules.reserve(state, family.id, sessionId, quote);
         });
         if (currentAccount !== family) return;
         dialog.close();
         if (currentPage() === "bookings") render();
         else location.hash = "bookings";
-        showToast("報名完成，共 " + quote.seats + " 位。");
+        showToast(t`報名完成，共 ${quote.seats} 位。`);
       } catch (error) {
         if (currentAccount === family && form.isConnected) {
           fieldError("booking-error", error.message);
@@ -2114,12 +2147,12 @@
     try {
       await updateState(state => {
         if (currentAccount !== staff || !canCheckInSession(state, sessionId)) {
-          throw new Error("此帳號無法辦理該項報到。");
+          throw new Error(t("此帳號無法辦理該項報到。"));
         }
         return bookingRules.checkIn(state, account.id, sessionId, count);
       });
       if (currentAccount !== staff) return;
-      ui.staffMessage = sessionId ? "本次完成 " + count + " 位手作報到。" : "已完成家庭日入場報到。";
+      ui.staffMessage = sessionId ? t`本次完成 ${count} 位手作報到。` : t("已完成家庭日入場報到。");
     } catch (error) {
       if (currentAccount !== staff) return;
       ui.staffMessage = error.message;
@@ -2150,7 +2183,7 @@
       } catch (error) {
         if (!input.isConnected || input.files[0] !== file) return;
         input.value = "";
-        fieldError("meal-error", error instanceof DOMException ? "無法讀取 QR Code 圖片。" : error.message);
+        fieldError("meal-error", error instanceof DOMException ? t("無法讀取 QR Code 圖片。") : error.message);
       }
     } else if (input.id === "staff-session" && canCheckIn()) {
       ui.staffSession = input.value;
@@ -2174,15 +2207,26 @@
         const data = (await input.files[0].text()).replace(/^\uFEFF/, "");
         if (!input.isConnected) return;
         ui.importPreview = bookingRules.readSessions(JSON.parse(data));
-        ui.importMessage = "已檢查格式，可預覽後套用。";
+        ui.importMessage = t("已檢查格式，可預覽後套用。");
       } catch (error) {
         ui.importPreview = null;
-        ui.importMessage = error instanceof SyntaxError ? "JSON 格式有誤，請參考範例檔。" : error.message;
+        ui.importMessage = error instanceof SyntaxError ? t("JSON 格式有誤，請參考範例檔。") : error.message;
       }
       if (canImportSessions()) render();
     }
   }
 
+  renderHeaderLanguage();
+  languagePicker.addEventListener("click", event => {
+    const button = event.target.closest("[data-language]");
+    if (!button || !locale.set(button.dataset.language)) return;
+    directoryMap?.destroy();
+    directoryMap = null;
+    Object.assign(ui, { staffMessage: "", importMessage: "" });
+    toast.hidden = true;
+    renderHeaderLanguage();
+    render();
+  });
   document.addEventListener("click", handleClick);
   document.addEventListener("submit", handleSubmit);
   document.addEventListener("change", handleChange);
