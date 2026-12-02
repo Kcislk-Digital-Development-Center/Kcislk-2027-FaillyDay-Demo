@@ -10,7 +10,9 @@
     { id: "STAFF001", employeeNumber: "Staff0001", name: "示範活動報到人員", role: "event-staff" },
     { id: "VENDOR001", employeeNumber: "Vendor0001", name: "示範攤位人員", role: "vendor", category: "風土博覽會" },
     { id: "MEAL001", employeeNumber: "Meal0001", name: "示範領餐人員", role: "meal-staff",
-      canImportMealRoster: true }
+      canImportMealRoster: true },
+    { id: "SNACK001", employeeNumber: "Snack0001", name: "地瓜球攤", role: "voucher-vendor" },
+    { id: "DRINK001", employeeNumber: "Drink0001", name: "冬瓜茶攤", role: "voucher-vendor" }
   ];
   // 預置報名與領餐紀錄，方便從不同角色演練同一組家庭 QR Code。
   const bookings = [

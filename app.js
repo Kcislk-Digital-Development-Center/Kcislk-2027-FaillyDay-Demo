@@ -5,6 +5,10 @@
   const locale = window.FamilyDayI18n;
   const { t } = locale;
   const demo = window.FamilyDayDemo;
+  const diningHost = window.FamilyDayDining;
+  const guides = window.FamilyDayGuides;
+  let homeGuide = "green";
+  let homeQuestion = "";
   const { zones: directory, mapRegions } = window.FamilyDayDirectory;
   const directoryById = new Map(directory.map(zone => [zone.id, zone]));
   const directoryByLocation = new Map(directory.map(zone => [zone.location, zone]));
@@ -22,14 +26,15 @@
   const money = new Intl.NumberFormat("zh-TW");
   const pages = {
     login: "選擇示範角色", home: "首頁", schedule: "活動行程", directory: "地圖導覽", workshops: "手作報名",
-    activity: "活動介紹", bookings: "我的報名", staff: "活動工作人員報到", vendor: "攤位報到", meal: "便當領取"
+    activity: "活動介紹", bookings: "我的報名", staff: "活動工作人員報到", vendor: "攤位報到", meal: "便當領取", dining: "我的餐食", vouchers: "餐券核銷"
   };
-  const familyPages = new Set(["home", "schedule", "directory", "workshops", "activity", "bookings"]);
+  const familyPages = new Set(["home", "schedule", "directory", "workshops", "activity", "bookings", "dining"]);
   const roles = {
     family: { page: "home", accountId: "FD001", name: "教職員／眷屬", icon: "people", description: "行程・手作・QR Code" },
     "event-staff": { page: "staff", accountId: "STAFF001", name: "活動報到人員", icon: "qr", description: "入口與各場報到" },
     vendor: { page: "vendor", accountId: "VENDOR001", name: "廠商／攤位人員", icon: "market", description: "風土博覽會報到" },
-    "meal-staff": { page: "meal", accountId: "MEAL001", name: "領餐人員", icon: "meal", description: "領餐・統計・匯出" }
+    "meal-staff": { page: "meal", accountId: "MEAL001", name: "領餐人員", icon: "meal", description: "領餐・統計・匯出" },
+    "voucher-vendor": { page: "vouchers", accountId: "SNACK001", name: "餐飲攤商", icon: "ticket", description: "掃碼扣券・本攤收券紀錄" }
   };
   const accountsById = new Map([...demo.accounts, ...demo.staffAccounts].map(account => [account.id, account]));
 
@@ -40,14 +45,26 @@
     lookupCode: null, staffMessage: "", importPreview: null, importMessage: "", mealCode: "", mealImportRows: null
   };
   const demoSessions = bookingRules.readSessions(demo.sessionDocument);
-  let memoryState = {
-    version: 1, source: "demo", catalogVersion: demo.catalogVersion, sessions: demoSessions,
-    bookings: demo.bookings, entrance: [], mealPickups: demo.mealPickups
-  };
-  let currentAccount = accountsById.get(readStoredAccount()) ?? null;
+  function initialDemoState(round = 0) {
+    return {
+      version: 1, demoRound: round, source: "demo", catalogVersion: demo.catalogVersion, sessions: demoSessions,
+      bookings: round === 0 ? demo.bookings : [], entrance: [], mealPickups: round === 0 ? demo.mealPickups : []
+    };
+  }
+  let memoryState = initialDemoState();
+  let demoRound = readState().demoRound ?? 0;
+  let roundCheck = null;
+  let resetBusy = false;
+  let currentAccount = diningHost.shared ? null : accountsById.get(readStoredAccount()) ?? null;
+  const dining = diningHost.create({ readState, updateState, getAccount: () => currentAccount, getRound: () => demoRound });
+  let food = newDiningView();
+  let loginBusy = false;
+  function newDiningView() {
+    return { wallet: null, desk: null, scan: null, receipt: null, quantity: 1, busy: false, loading: false, invalidScan: false, scanVersion: 0, refreshVersion: 0, refreshPage: "", refreshAgain: false, error: "" };
+  }
   let bookingDialog = null;
   let directoryMap = null;
-  let mealCamera = null;
+  let qrCamera = null;
   let toastTimeout;
 
   const main = document.getElementById("main-content");
@@ -80,6 +97,9 @@
     market: '<path d="M3 10h18l-2-6H5l-2 6Zm2 0v9h14v-9m-9 9v-5h4v5M9 4l-1 6m7-6 1 6"/>',
     meal: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M3 11h18M9 7V5h6v2m-3 4v9"/>',
     download: '<path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/>',
+    expand: '<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>',
+    collapse: '<path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6"/>',
+    reset: '<path d="M3 10a9 9 0 1 1 1.8 7M3 4v6h6"/>',
     camera: '<path d="M3 8h4l2-3h6l2 3h4v11H3V8Z"/><circle cx="12" cy="13.5" r="3"/>'
   };
 
@@ -108,7 +128,7 @@
     for (const button of languagePicker.querySelectorAll("[data-language]")) {
       button.setAttribute("aria-pressed", String(button.dataset.language === locale.language));
     }
-    document.querySelector(".footer-row span").textContent = t("2027 林口康橋家庭日 · Demo");
+    document.querySelector(".footer-row span").textContent = t(diningHost.shortcuts ? "2027 林口康橋家庭日 · Demo" : "2027 林口康橋家庭日");
   }
 
   const workshopCategoryIcons = new Map(Object.entries({
@@ -169,7 +189,11 @@
   }
 
   function rememberAccount(account) {
+    homeGuide = "green";
+    homeQuestion = "";
+    stopQrCamera();
     currentAccount = account;
+    food = newDiningView();
     Object.assign(ui, {
       staffSession: "", staffCode: "", lookupCode: null, staffMessage: "", importPreview: null, importMessage: "",
       mealCode: "", mealImportRows: null
@@ -218,6 +242,9 @@
     return currentAccount?.role === "meal-staff";
   }
 
+  function isVoucherVendor() { return currentAccount?.role === "voucher-vendor"; }
+  function atDiningCounter() { return isMealStaff() || isVoucherVendor(); }
+
   function canImportMealRoster() {
     return isMealStaff() && currentAccount.canImportMealRoster === true;
   }
@@ -233,9 +260,13 @@
     return memoryState;
   }
 
-  function updateState(change) {
+  function updateState(change, changingRound = false) {
+    const expectedRound = demoRound;
     const commit = () => {
-      const next = change(readState());
+      const state = readState();
+      if (!changingRound && diningHost.shortcuts && (state.demoRound ?? 0) !== expectedRound)
+        throw new Error(t("示範資料已清空，請重新選擇角色。"));
+      const next = change(state);
       memoryState = next;
       try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* 保留本次預覽狀態。 */ }
       return next;
@@ -310,11 +341,14 @@
     return JSON.stringify([session.name, session.category, session.location]);
   }
 
-  function dataNote(state) {
-    const text = state.source === "demo"
+  function activityNotice(state) {
+    return state.source === "demo"
       ? t("場次依家庭日執行計劃暫列，自費金額與最終場次待主辦公布。")
       : t("已套用匯入的手作場次，其餘行程依執行計劃暫列。");
-    return '<p class="data-note">' + text + '</p>';
+  }
+
+  function dataNote(state) {
+    return '<p class="data-note">' + escapeHtml(activityNotice(state)) + '</p>';
   }
 
   function pageHeading(heading, description, iconName) {
@@ -470,32 +504,39 @@
       : `<button class="quick-link" type="button" ${attributes}>${content}</button>`;
   }
 
+
+  function guideContext(state) {
+    return {
+      icon, escape: escapeHtml, zones: directoryById, notice: activityNotice(state),
+      nowPlaying() {
+        const now = scheduleNow();
+        const current = timeline(state).filter(item => inProgress(item, now));
+        const examples = [...new Set(current.map(item => t(item.name)))].slice(0, 3);
+        const clock = (ui.scheduleDemoEnabled ? t("模擬時間") : t("台北時間")) + " " + now.time;
+        if (!examples.length) return guides.words(
+          clock + "，這個時段沒有進行中的活動。打開時間表可以查看其他時段。",
+          clock + " — no activities are in progress. Open the timetable to explore other times.");
+        return guides.words(clock + "，正在進行的活動有「" + examples.join("」、「") + "」。打開時間表就能對照場地。",
+          clock + " — here are some activities in progress: " + examples.join(", ") + ". Open the timetable for locations.");
+      }
+    };
+  }
+
+  function showMapGuide(id) {
+    if (!isFamily() || currentPage() !== "directory" || !Object.hasOwn(guides.cast, id)) return;
+    const title = guides.words("找嚮導問路", "Ask a guide");
+    directoryMap?.setTalking(id);
+    const activity = directoryMap?.activityName(id);
+    const watch = activity ? `<button class="button guide-watch" type="button" data-action="guide-watch" data-guide="${id}">
+      ${icon("pin")} ${festivalMotion.enabled ? guides.words("看「"+activity+"」示範","Watch this guide in action") : guides.words("在地圖查看道具","Find the prop on the map")}</button>` : "";
+    showDialog(title, `<div class="guide-dialog" data-guide-speech>${guides.speech(id, "", guideContext(readState()))}</div>${watch}${activity ? guides.placementChoices(id,directoryMap.isParked(id)) : ""}`);
+  }
+
   function renderHome(state) {
     const now = scheduleNow();
-    const playing = festivalMotion.enabled;
-    const title = locale.language === "en" ? ["TAi", "WAN", "der", "ful"] : ["台", "味", "旺", "得", "福"];
-    return `<section class="hero" aria-labelledby="hero-title" data-festival-playing="${playing}">
-      <div class="hero-content">
-        <div class="hero-festival" aria-hidden="true">
-          <div class="hero-pennants"><span></span><span></span><span></span><span></span><span></span><span></span></div>
-          <div class="hero-confetti"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
-          <div class="hero-sparkles"><span></span><span></span><span></span></div>
-          <span class="festival-lantern hero-lantern"><span></span></span>
-          <span class="festival-lantern hero-lantern hero-lantern-small"><span></span></span>
-        </div>
-        <h1 id="hero-title" aria-label="${t("台味旺得福")}">${title.map(part => `<span>${part}</span>`).join("")}</h1>
-        <p class="hero-welcome"><span>${t("一家人來康橋走春，")}</span><span>${t("逛市集、做手作、看表演。")}</span></p>
-        <p class="hero-date"><time datetime="2027-01-23">${icon("calendar")} ${t("2027 年 1 月 23 日（六）")}</time><span>${icon("pin")} ${t("康橋國際學校林口校區")}</span></p>
-      </div>
-      <div class="poster-panel hero-visual">
-        <img class="hero-poster" src="assets/taiwanderful-main-visual-c.jpg" width="1330" height="1880"
-          alt="${t("台味旺得福主視覺，朱紅廟門、舞獅與金元寶")}" fetchpriority="high">
-        <button class="hero-motion-button" type="button" data-action="toggle-festival" aria-label="${t("首頁動畫")}" aria-pressed="${playing}"
-          title="${playing ? t("暫停節慶動畫") : t("播放節慶動畫")}">
-          <span class="hero-motion-play">${icon("play")}</span><span class="hero-motion-pause">${icon("pause")}</span>
-        </button>
-      </div>
-    </section>
+    return `${guides.hero(icon, festivalMotion.enabled)}
+    <section class="home-guides" aria-labelledby="guide-title" data-home-guides>${guides.home(homeGuide, homeQuestion, guideContext(state))}</section>
+    <section class="timeline-panel dining-card" aria-label="${t("我的餐食")}" data-family-dining="compact">${familyDiningContent(true)}</section>
     <div id="home-overview" class="home-dashboard" data-minute="${clockMinute(now)}">${renderHomeOverview(state, now)}</div>
     <div class="quick-links">
       ${quickLink("calendar", t("全日行程"), "", "#schedule")}
@@ -622,12 +663,15 @@
     return `<section class="directory-map" id="directory-map" tabindex="-1" aria-label="${t("家庭日場域圖")}">
       <div class="directory-map-canvas">
         <div class="directory-map-toolbar">
-          <h2>${t("校園場域圖")}</h2>
-          <div class="directory-map-modes" role="group" aria-label="${t("地圖視角")}">
+          <h1 data-map-overlay>${icon("pin")} ${t(pages.directory)}</h1>
+          <div class="directory-map-actions" data-map-overlay><div class="directory-map-modes" role="group" aria-label="${t("地圖視角")}">
             <button class="button button-outline button-small" type="button" data-map-view="depth" aria-label="${t("3D 地圖")}">3D</button>
             <button class="button button-outline button-small" type="button" data-map-view="top" hidden>${t("俯視")}</button>
             <button class="button button-outline button-small" type="button" data-map-view="flat">${t("平面圖")}</button>
-          </div>
+          </div><button class="button button-outline button-small map-expand" type="button" data-map-expand aria-expanded="false"
+            aria-label="${guides.words("展開地圖","Expand map")}">
+            <span data-expand-icon>${icon("expand")}</span><span data-collapse-icon hidden>${icon("collapse")}</span><span data-expand-text>${guides.words("展開地圖","Expand map")}</span>
+          </button></div>
         </div>
         <div id="directory-next-stop" data-minute="${clockMinute(now)}" ${nextStop ? "" : "hidden"}>${renderDirectoryStop(state, nextStop, now)}</div>
         <div class="directory-map-stage" role="group" aria-label="${t("家庭日校園地圖")}">
@@ -674,16 +718,20 @@
           </div>
         </div>
         <div class="directory-map-footer">
-          <div class="directory-map-guidance">
+          <div class="directory-map-guidance" data-map-overlay>
+            <select class="map-zone-jump" data-map-jump aria-label="${guides.words("前往場域","Go to a venue")}">
+              <option value="">${guides.words("前往場域…","Go to a venue…")}</option>
+              ${regions.map(({zone},index)=>`<option value="${zone.id}">${index+1} · ${display(zone.title)}</option>`).join("")}
+            </select>
             <span class="directory-map-hint" data-image-hint>${t("拖曳移動・雙指縮放")}</span>
             <span class="directory-map-hint" data-model-hint hidden>
-              <span class="directory-map-mouse-hint">${t("拖曳旋轉・右鍵平移・滾輪縮放")}</span>
-              <span class="directory-map-touch-hint">${t("單指旋轉・雙指平移、縮放")}</span>
+              <span class="directory-map-mouse-hint">${guides.words("角色可自由拖放・拖到場域聽導覽","Drop a guide anywhere · Visit a venue for a tour")}</span>
+              <span class="directory-map-touch-hint">${guides.words("拖放角色・雙指縮放","Drop a guide anywhere · Pinch to zoom")}</span>
             </span>
             <span class="directory-map-hint" data-plan-hint hidden>${t("原圖方向・拖曳平移")}</span>
             <span class="directory-map-status" data-model-status role="status"></span>
           </div>
-          <div class="directory-map-tools">
+          <div class="directory-map-tools" data-map-overlay>
             <button class="button button-quiet button-small directory-effects" type="button" data-map-effects aria-label="${t("地圖動畫")}" aria-pressed="false" hidden>
               <span data-effects-play>${icon("play")}</span><span data-effects-pause hidden>${icon("pause")}</span> ${t("動畫")}
             </button>
@@ -696,6 +744,7 @@
         </div>
         <button class="text-link directory-map-return" type="button" data-map-details data-action="directory-details" hidden>${t("查看攤位與活動")} ${icon("arrow")}</button>
       </div>
+      ${guides.mapCast()}
       <details class="directory-area-list">
         <summary>${t("依區域查看")}</summary>
         <nav class="directory-venues" aria-label="${t("活動區域")}">
@@ -753,7 +802,7 @@
   }
 
   function renderDirectory(state, nextStop) {
-    return `<div class="directory-page">${pageHeading(pages.directory, "", "pin")}
+    return `<div class="directory-page">
       ${renderDirectoryMap(state, nextStop)}<div id="directory-details">${renderDirectoryDetails(state)}</div>
     </div>`;
   }
@@ -1304,25 +1353,47 @@
       ${display(session.name)} · ${timeRange(session)}</option>`).join("");
     return `${heading}
       <section class="staff-panel" aria-label="${t("掃碼報到")}">
-        <form id="lookup-form" class="staff-form">
-          <label>${vendor ? t("手作場次") : t("報到類型")}<select name="staff-session" id="staff-session">
-            ${vendor ? "" : `<option value="">${t("家庭日入場")}</option>`}
-            <optgroup label="${t("手作場次")}">${options}</optgroup></select></label>
-          <label>${t("QR Code 代碼")}<input id="staff-code" name="code" type="text" autocomplete="off" spellcheck="false" placeholder="${t("輸入 QR Code 代碼")}" value="${escapeHtml(ui.staffCode)}" required></label>
-          <button class="button button-primary" type="submit">${icon("qr")} ${t("查詢報名")}</button>
-        </form>
-        <div class="scan-actions">
-          <label class="button button-quiet file-button">${icon("qr")} ${t("讀取 QR Code 圖片")}
-            <input id="qr-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp"></label>
-        </div>
+        <label class="scan-session">${vendor ? t("手作場次") : t("報到類型")}<select name="staff-session" id="staff-session" form="lookup-form">
+          ${vendor ? "" : `<option value="">${t("家庭日入場")}</option>`}
+          <optgroup label="${t("手作場次")}">${options}</optgroup></select></label>
+        ${renderCamera("checkin")}
         ${ui.staffMessage ? `<p class="form-message" role="status">${display(ui.staffMessage)}</p>` : ""}
         <div id="staff-result" class="staff-result" aria-live="polite">${staffResult(state)}</div>
+        ${manualLookup(false)}
         ${renderDemoScans("checkin-demo")}
       </section>
       ${canImportSessions() ? renderImport(state) : ""}`;
   }
 
+  function renderCamera(kind) {
+    return `<div class="qr-scanner" data-qr-scanner="${kind}" data-state="starting">
+      <div class="qr-camera-frame">
+        <video autoplay muted playsinline aria-label="${t("家庭 QR Code 掃描鏡頭")}"></video>
+        <span class="qr-guide" aria-hidden="true"></span>
+        <div class="qr-camera-notice">
+          <span class="qr-camera-icon" aria-hidden="true">${icon("camera")}</span>
+          <p data-camera-status role="status">${t("正在開啟鏡頭…")}</p>
+          <button class="button button-quiet button-small" type="button" data-action="camera-retry" hidden>${t("重試鏡頭")}</button>
+        </div>
+      </div>
+      <div class="qr-scan-held" hidden><span>${icon("qr")} ${t("已讀取家庭代碼")}</span>
+        <button type="button" class="button button-outline button-small" data-action="scan-next">${icon("camera")} ${t("掃下一戶")}</button>
+      </div>
+    </div>`;
+  }
+
+  function manualLookup(diningCounter) {
+    const query = diningCounter ? (isVoucherVendor() ? "查詢可用餐券" : "查詢領餐") : "查詢報名";
+    return `<details class="manual-lookup"><summary>${t("手動輸入家庭代碼")}</summary>
+      <form class="staff-form" id="${diningCounter ? "meal-lookup" : "lookup-form"}">
+        <label>${t("家庭 QR Code 代碼")}<input id="${diningCounter ? "meal-code" : "staff-code"}" name="code" type="text" autocomplete="off"
+          spellcheck="false" autocapitalize="characters" maxlength="80" value="${escapeHtml(diningCounter ? ui.mealCode : ui.staffCode)}" required></label>
+        <button type="submit" class="button button-outline">${t(query)}</button>
+      </form></details>`;
+  }
+
   function renderDemoScans(action) {
+    if (!diningHost.shortcuts) return "";
     return `<div class="demo-scan-actions">
       <span>${t("測試掃碼")}</span>
       ${demo.accounts.map(family => `<button class="button button-quiet button-small" type="button" data-action="${action}"
@@ -1330,30 +1401,20 @@
     </div>`;
   }
 
-  function mealPickup(state, accountId) {
-    return (state.mealPickups ?? []).find(record => record.accountId === accountId);
+  function hasLunch(family) { return family.pickedUp ?? Boolean(family.pickedUpAt); }
+
+  function mealHouseholds(rows) {
+    return rows.filter(f => f.portions > 0).map(family => ({ family, portions: family.portions,
+      pickup: hasLunch(family) ? { portions: family.portions, confirmedAt: family.pickedUpAt } : null }));
   }
 
-  function familyMealPortions(state, family) {
-    return state.mealPortions?.[family.employeeNumber] ?? demo.mealPortions[family.employeeNumber];
-  }
-
-  function mealHouseholds(state) {
-    const households = [];
-    for (const family of demo.accounts) {
-      const pickup = mealPickup(state, family.id);
-      const portions = pickup?.portions ?? familyMealPortions(state, family);
-      if (Number.isSafeInteger(portions) && portions > 0) households.push({ family, portions, pickup });
-    }
-    return households;
-  }
-
-  function renderMealStatistics(state) {
+  function renderMealStatistics(rows) {
+    if (!rows || food.error) return diningLoadState();
     let expected = 0;
     let collected = 0;
     const pending = [];
     const received = [];
-    for (const { family, portions, pickup } of mealHouseholds(state)) {
+    for (const { family, portions, pickup } of mealHouseholds(rows)) {
       expected += portions;
       if (pickup) {
         collected += portions;
@@ -1396,14 +1457,11 @@
 
   async function exportMealReport(button) {
     const staff = currentAccount;
-    const rows = mealHouseholds(readState()).map(({ family, portions, pickup }) => ({
-      employeeNumber: family.employeeNumber,
-      expected: portions,
-      collected: pickup?.portions ?? 0,
-      confirmedAt: pickup?.confirmedAt
-    }));
     button.disabled = true;
     try {
+      const rows = mealHouseholds(await dining.roster()).map(({ family, portions, pickup }) => ({
+        employeeNumber: family.employeeNumber, expected: portions, collected: pickup?.portions ?? 0, confirmedAt: pickup?.confirmedAt
+      }));
       const file = await window.FamilyDayMealReport.create(rows, locale.language);
       if (currentAccount !== staff) return;
       const url = URL.createObjectURL(file);
@@ -1421,52 +1479,105 @@
     }
   }
 
-  function mealResult(state) {
-    if (!ui.mealCode) return "";
-    const family = demo.accounts.find(account => account.code === ui.mealCode);
-    if (!family) return `<p class="inline-error">${t("查無此家庭 QR Code。")}</p>`;
-
-    const pickup = mealPickup(state, family.id);
-    const portions = pickup?.portions ?? familyMealPortions(state, family);
-    if (!Number.isSafeInteger(portions) || portions < 0) return `<p class="inline-error">${t("此家庭暫無應領便當資料。")}</p>`;
-
-    return `<div class="checkin-result meal-result">
-      <div>
-        <h2><span class="page-icon">${icon("meal")}</span>${display(family.name)}</h2>
-        <p class="meal-portions">${t`應領 ${`<strong>${portions}</strong>`} 份便當`}</p>
-        <p class="meal-status${pickup ? " meal-status-done" : ""}">${pickup ? icon("check") + " " + t("已領取") : portions === 0 ? t("無需領餐") : t("尚未領取")}</p>
-      </div>
-      ${pickup || portions === 0 ? "" : `<form id="confirm-meal" data-portions="${portions}"><button class="button button-primary" type="submit">${icon("check")} ${t("確認領餐")}</button></form>`}
-    </div>`;
+  function diningLoadState() {
+    return `<p class="form-hint" role="status">${escapeHtml(food.error || t("正在讀取餐食資料…"))}</p>`;
   }
 
-  function renderMeal(state) {
-    return `${pageHeading(t("便當領取"), t("每戶一次領取"), "meal")}
-      <div class="meal-workspace">
-      <section class="staff-panel meal-panel" aria-label="${t("領餐掃碼")}">
-        <form id="meal-lookup" class="staff-form meal-form">
-          <label>${t("家庭 QR Code 代碼")}<input id="meal-code" name="code" type="text" autocomplete="off" spellcheck="false"
-            autocapitalize="characters" maxlength="80" value="${escapeHtml(ui.mealCode)}" required></label>
-          <button class="button button-primary" type="submit">${icon("qr")} ${t("查詢領餐")}</button>
-        </form>
-        <div class="scan-actions">
-          <button class="button button-outline" type="button" data-action="meal-camera">${icon("camera")} ${t("開啟相機掃描")}</button>
-          <label class="button button-quiet file-button">${icon("qr")} ${t("讀取 QR Code 圖片")}
-            <input id="meal-qr-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp"></label>
-        </div>
-        <video class="meal-video" id="meal-video" autoplay playsinline muted hidden aria-label="${t("領餐掃碼相機預覽")}"></video>
+  function diningModeLabel() {
+    return diningHost.shared ? "" : `<small class="dining-mode">${t("單一瀏覽器示範")}</small>`;
+  }
+
+  function voucherCount(count) { return count === 1 ? t("1 張") : t`${count} 張`; }
+  function lunchCount(count) { return count === 1 ? t("1 份") : t`${count} 份`; }
+
+  function receiptList(rows, boothView = false) {
+    if (!rows.length) return `<p class="empty">${t("尚無領取紀錄。")}</p>`;
+    return `<ul class="dining-history">${rows.map(row => `<li>
+      ${row.confirmedAt ? `<time datetime="${escapeHtml(row.confirmedAt)}">${mealPickupClock.format(new Date(row.confirmedAt))}</time>` : `<small>${t("時間未記錄")}</small>`}
+      <span>${display(boothView ? row.familyName : row.booth)}</span>
+      <strong>${row.kind === "lunch" ? lunchCount(row.quantity) : voucherCount(row.quantity)}</strong>
+    </li>`).join("")}</ul>`;
+  }
+
+  function familyDiningContent(compact) {
+    const header = compact ? `<div class="panel-heading"><h2>${icon("meal")} ${t("我的餐食")}</h2><a class="text-link" href="#dining">${t("領取紀錄")} ${icon("arrow")}</a></div>` : "";
+    if (!food.wallet || food.error) return header + diningLoadState();
+    const w = food.wallet;
+    return `${header}<div class="food-balances">
+      <div class="food-lunch"><span>${icon("meal")} ${t("待領主餐")}</span><strong data-wallet-lunch>${lunchCount(hasLunch(w) ? 0 : w.portions)}</strong>
+        <small>${w.pickedUpAt ? t`${mealPickupClock.format(new Date(w.pickedUpAt))} 已領 ${w.portions} 份` : hasLunch(w) ? t("已領取") : t("整戶一次領取")}</small></div>
+      <div class="food-vouchers"><span>${icon("ticket")} ${t("點心飲料券")}</span><strong data-wallet-vouchers>${voucherCount(w.remaining)}</strong>
+        <small>${t`可抵 ${money.format(w.remaining * 50)} 元`}</small></div></div>
+      ${compact ? "" : `<p class="form-hint">${t("每張 50 元，可分次在點心或飲料攤使用。")}</p>`}
+      <div class="dining-actions"><button class="button button-primary" data-action="qr" type="button">${icon("qr")} ${t("出示家庭 QR Code")}</button>${diningModeLabel()}</div>
+      ${compact ? "" : `<section class="dining-ledger"><h2>${t("我的領餐與用券紀錄")}</h2>${receiptList(w.history)}</section>`}`;
+  }
+
+  function renderDining() {
+    return pageHeading("我的餐食", currentAccount.name, "meal") +
+      `<section class="staff-panel dining-card" data-family-dining="full">${familyDiningContent(false)}</section>`;
+  }
+
+  function renderBoothStatistics() {
+    if (!food.desk || food.error) return diningLoadState();
+    const count = food.desk.reduce((sum, row) => sum + row.quantity, 0);
+    return `<h2>${icon("market")} ${t("本攤收券")}</h2><div class="booth-total">
+      <strong data-booth-total>${voucherCount(count)}</strong><span>${t`面額合計 ${money.format(count * 50)} 元`}</span></div>
+      <h3>${t("本攤收券紀錄")}</h3>${receiptList(food.desk, true)}`;
+  }
+
+  function mealResult() {
+    const retry = dining.pending();
+    if (retry && !food.busy) return `<div class="checkin-result"><div><strong>${display(retry.familyName)} ${isMealStaff() ? lunchCount(retry.quantity) : voucherCount(retry.quantity)}</strong>
+      <p>${t("上筆確認結果待查，請先重試原交易。")}</p></div>
+      <button class="button button-primary" data-action="dining-retry" type="button">${t("確認上筆結果")}</button></div>`;
+    if (food.receipt) {
+      const row = food.receipt;
+      return `<div class="checkin-result dining-success"><div><h2>${icon("check")} ${display(row.familyName)}</h2>
+        <strong>${row.kind === "lunch" ? t`已確認領取 ${row.quantity} 份便當。` : t`已扣 ${voucherCount(row.quantity)}，交易後剩 ${voucherCount(row.remaining)}`}</strong>
+        <small>${mealPickupClock.format(new Date(row.confirmedAt))}</small></div></div>`;
+    }
+    if (food.loading) return `<p class="form-hint">${t("正在查詢家庭額度…")}</p>`;
+    const f = food.scan;
+    if (!f) return "";
+    if (isMealStaff()) {
+      return `<div class="checkin-result meal-result"><div><h2><span class="page-icon">${icon("meal")}</span>${display(f.name)}</h2>
+        <p class="meal-portions">${t`應領 ${`<strong>${f.portions}</strong>`} 份便當`}</p>
+        <p class="meal-status${hasLunch(f) ? " meal-status-done" : ""}">${hasLunch(f) ? icon("check") + " " + t("已領取") : f.portions ? t("尚未領取") : t("無需領餐")}</p></div>
+        ${hasLunch(f) || !f.portions ? "" : `<form id="confirm-meal"><button type="submit" class="button button-primary" ${food.busy ? "disabled" : ""}>${icon("check")} ${t("確認領餐")}</button></form>`}</div>`;
+    }
+    const qty = food.quantity;
+    return `<div class="checkin-result voucher-result"><div><h2>${icon("ticket")} ${display(f.name)}</h2>
+      <p class="voucher-balance" data-scan-vouchers>${f.remaining ? t`可用 ${voucherCount(f.remaining)} · ${money.format(f.remaining * 50)} 元` : t("餐券已用完")}</p></div>
+      ${!f.remaining ? "" : `<form id="confirm-vouchers">
+        <div class="voucher-stepper"><span>${t("本次使用")}</span>
+        <button type="button" class="button button-quiet" data-action="voucher-minus" aria-label="${t("減少一張")}" ${qty <= 1 || food.busy ? "disabled" : ""}>−</button>
+        <output>${voucherCount(qty)}</output><button type="button" class="button button-quiet" data-action="voucher-plus" aria-label="${t("增加一張")}" ${qty >= f.remaining || food.busy ? "disabled" : ""}>＋</button></div>
+        <button type="submit" class="button button-primary" ${qty > f.remaining || food.busy ? "disabled" : ""}>${t`確認扣 ${voucherCount(qty)} · ${money.format(qty * 50)} 元`}</button>
+        ${qty > f.remaining ? `<p class="inline-error">${t("餘額已更新，請調整張數。")}</p>` : ""}</form>`}</div>`;
+  }
+
+  function diningScanner() {
+    return `      <section class="staff-panel meal-panel" aria-label="${isVoucherVendor() ? t("餐券掃碼") : t("領餐掃碼")}">
+        ${renderCamera("dining")}
         <p id="meal-error" class="inline-error" role="alert" hidden></p>
-        <div id="meal-result" class="staff-result" aria-live="polite">${mealResult(state)}</div>
+        <div id="meal-result" class="staff-result" aria-live="polite">${mealResult()}</div>
+        ${manualLookup(true)}
         ${renderDemoScans("meal-demo")}
-      </section>
+      </section>`;
+  }
+
+  function renderMeal() {
+    return `${pageHeading("便當領取", "每戶一次領取", "meal")}${diningModeLabel()}
+      <div class="meal-workspace">${diningScanner()}
       <section class="staff-panel meal-panel meal-statistics" id="meal-statistics" aria-labelledby="meal-statistics-title">
-        ${renderMealStatistics(state)}
+        ${renderMealStatistics(food.desk)}
       </section>
       </div>
       ${canImportMealRoster() ? `<details class="staff-panel meal-panel meal-import-panel">
         <summary>${t("便當名單匯入")}</summary>
         <div class="meal-import-content">
-          <p>${t("用第一個工作表的「員工編號」與「家庭日報名人數」更新列出的家庭。每位報名者計 1 份便當。")}</p>
+          <p>${t("依員工編號更新家庭日報名人數，每人配發 1 份主餐與 2 張點心飲料券。")}</p>
           <a class="text-link" href="meal-roster.example.xlsx" download="${t("便當名單匯入範例.xlsx")}">${icon("download")} ${t("下載 Excel 範例")}</a>
           <label class="file-label">${t("選擇 Excel 名單")}<input id="meal-import-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
           <p id="meal-import-message" class="form-message" role="status" hidden></p>
@@ -1475,8 +1586,14 @@
       </details>` : ""}`;
   }
 
+  function renderVouchers() {
+    return `${pageHeading("餐券核銷", currentAccount.name, "ticket")}${diningModeLabel()}
+      <div class="meal-workspace">${diningScanner()}
+      <section class="staff-panel meal-panel" id="booth-statistics" aria-live="polite">${renderBoothStatistics()}</section></div>`;
+  }
+
   function render() {
-    stopMealCamera();
+    stopQrCamera();
     const page = currentPage();
     if (page !== "directory" && directoryMap) {
       directoryMap.destroy();
@@ -1486,8 +1603,9 @@
     for (const control of signedInControls) control.hidden = !isFamily();
     accountButton.hidden = showLogin;
     if (showLogin) {
-      document.title = t(pages.login) + t("｜台味旺得福");
+      document.title = t(diningHost.shortcuts ? pages.login : "家庭日登入") + t("｜台味旺得福");
       main.innerHTML = renderLogin();
+      refreshLocalInvite();
       return;
     }
 
@@ -1495,7 +1613,7 @@
     const renderPage = {
       home: renderHome, schedule: renderSchedule,
       workshops: renderWorkshops, activity: renderActivity, bookings: renderBookings,
-      staff: renderStaff, vendor: renderStaff, meal: renderMeal
+      staff: renderStaff, vendor: renderStaff, meal: renderMeal, dining: renderDining, vouchers: renderVouchers
     };
     document.title = page === "home" ? t("台味旺得福｜2027 林口康橋家庭日") : t(pages[page]) + t("｜台味旺得福");
     const navPage = page === "activity" ? "workshops" : page;
@@ -1521,34 +1639,93 @@
         main.innerHTML = renderDirectory(state, nextStop);
         directoryMap = window.FamilyDayMap.create(main.querySelector("#directory-map"), mapRegions, {
           areaId, mode: nextStop ? "depth" : ui.directoryMapMode, arrivalFocus: Boolean(nextStop), festivalMotion,
-          onSelect: selectDirectoryArea,
+          onSelect: selectDirectoryArea, onTalk: showMapGuide,
           onModeChange: mode => { ui.directoryMapMode = mode; }
         });
       }
       return;
     }
     main.innerHTML = renderPage[page](state);
+    syncQrCamera();
     if (page === "schedule") updateTimetableLine();
+    refreshDiningData();
   }
 
   function showDialog(title, content) {
     dialogContent.innerHTML = `<div class="dialog-heading"><h2 id="dialog-title">${title}</h2>
       <button class="icon-button" type="button" data-action="close-dialog" aria-label="${t("關閉")}">${icon("close")}</button></div>${content}`;
     if (!dialog.open) dialog.showModal();
+    syncQrCamera();
+  }
+
+  function localDemoHost() {
+    const host = location.hostname.toLowerCase();
+    return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || host.startsWith("127.") || host === "0.0.0.0";
+  }
+
+  async function refreshLocalInvite() {
+    if (!diningHost.shared || !diningHost.shortcuts || !localDemoHost() || currentAccount || document.hidden) return;
+    try {
+      // 臨時通道換址後，讓投影中的角色頁與放大版邀請碼一起更新。
+      const response = await fetch(location.pathname, { cache: "no-store" });
+      if (!response.ok) return;
+      const selector = 'meta[name="familyday-demo-url"]';
+      const current = document.querySelector(selector);
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const url = page.querySelector(selector)?.content;
+      if (!current || typeof url !== "string" || current.content === url) return;
+      if (url) {
+        const address = new URL(url);
+        if (address.protocol !== "https:" || address.username || address.password) return;
+      }
+      current.content = url;
+      const card = main.querySelector(".demo-join");
+      if (!card) return;
+      card.outerHTML = demoJoinCard();
+      const zoom = dialog.querySelector(".demo-join-zoom img");
+      const updated = main.querySelector(".demo-join-code img");
+      if (zoom && updated) zoom.src = updated.src;
+    } catch { /* 未設定手機入口時，仍可從本機選擇示範角色。 */ }
+  }
+
+  function demoJoinUrl() {
+    const configured = document.querySelector('meta[name="familyday-demo-url"]')?.content;
+    const remote = /^https?:$/.test(location.protocol) && !localDemoHost();
+    if (!remote && !configured) return null;
+    const url = remote ? new URL(location.pathname, location.origin) : new URL(configured);
+    url.search = "";
+    url.searchParams.set("lang", locale.language);
+    url.hash = "login";
+    return url.href;
+  }
+
+  function demoJoinCard() {
+    const url = demoJoinUrl();
+    if (!url) return `<div class="demo-join demo-join-local"><strong>${icon("qr")} ${t("手機加入 Demo")}</strong>
+      <small>${t("請從可分享的 Demo 網址開啟此頁，以顯示邀請碼。")}</small></div>`;
+    const qr = window.qrcode(0, "M");
+    qr.addData(url);
+    qr.make();
+    return `<div class="demo-join"><button class="demo-join-code" type="button" data-action="demo-join-zoom" aria-haspopup="dialog" aria-label="${t("放大手機加入 QR Code")}">
+      <img src="${qr.createDataURL(6)}" width="128" height="128" alt="${t("手機加入 Demo 的 QR Code")}"></button>
+      <div><strong>${t("手機加入 Demo")}</strong><small>${t("用手機相機掃碼，選擇角色即可開始。")}</small>
+      <button class="text-link" data-action="demo-join-zoom" type="button">${t("放大 QR Code")}</button></div></div>`;
   }
 
   function renderLogin() {
     return `<section class="login-panel" aria-labelledby="login-title">
       <div class="login-branding">
-        <p>${t("台味旺得福")}</p>
-        <div class="poster-panel login-visual">
-          <img src="assets/taiwanderful-main-visual-c.jpg" width="1330" height="1880" alt="" loading="lazy">
-        </div>
+        <div class="festival-login-title"><span lang="en">KCISLK FAMILY DAY</span><p>${guides.rainbowTitle()}</p></div>
+        <div class="login-visual">${guides.poster(true)}</div>
+        ${diningHost.shortcuts ? demoJoinCard() : ""}
       </div>
       <div class="login-card">
-        <h1 id="login-title">${t("選擇示範角色")}</h1>
-        <div class="demo-role-list">
-          ${Object.values(roles).map(role => `<button class="demo-role" type="button" data-action="demo-login" data-account="${role.accountId}">
+        <h1 id="login-title">${diningHost.shortcuts ? t("選擇示範角色") : t("家庭日登入")}</h1>
+        <p id="login-error" class="inline-error" role="alert" hidden></p>
+        ${diningHost.shortcuts ? `<div class="demo-role-list">
+          ${Object.values(roles).flatMap(role => role.page === "vouchers"
+            ? demo.staffAccounts.filter(a => a.role === "voucher-vendor").map(a => ({ ...role, accountId: a.id, name: a.name + " · " + role.name }))
+            : [role]).map(role => `<button class="demo-role" type="button" data-action="demo-login" data-account="${role.accountId}">
             <span class="demo-role-icon">${icon(role.icon)}</span>
             <span><strong>${display(role.name)}</strong><small>${display(role.description)}</small></span>${icon("arrow")}
           </button>`).join("")}
@@ -1560,14 +1737,76 @@
               data-action="demo-login" data-account="${escapeHtml(account.id)}">${display(account.name)}</button>`).join("")}
           </div>
         </details>
+        <div class="demo-reset-toolbar"><button type="button" class="button button-outline button-small" data-action="demo-reset" aria-haspopup="dialog">
+          ${icon("reset")} ${t("清空示範資料")}</button></div>` : `<form id="dining-login-form" class="login-fields">
+          <label>${t("員工編號或攤位帳號")}<input name="number" autocomplete="username" required></label>
+          <label>${t("生日或工作人員密碼")}<input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="button button-primary" type="submit">${t("登入")}</button></form>`}
       </div>
     </section>`;
   }
 
+  async function applyDemoRound(next, announce = true) {
+    if (!Number.isSafeInteger(next) || next < 0) throw new Error(t("無法取得示範狀態，請稍後重試。"));
+    if (next <= demoRound) return;
+    const restored = await updateState(state => (state.demoRound ?? 0) >= next ? state : initialDemoState(next), true);
+    if (restored.demoRound <= demoRound) return;
+    dining.discardDemoDrafts();
+    demoRound = restored.demoRound;
+    diningHost.logout();
+    openDemoAccount(null);
+    if (announce) showToast(t("示範資料已清空，可以重新選擇角色。"));
+  }
+
+  function syncDemoRound(announce = true) {
+    if (!diningHost.shortcuts) return Promise.resolve();
+    if (!roundCheck) {
+      const latest = diningHost.shared ? diningHost.demoRound() : Promise.resolve(readState().demoRound ?? 0);
+      roundCheck = latest.then(next => applyDemoRound(next, announce)).finally(() => { roundCheck = null; });
+    }
+    return roundCheck;
+  }
+
+  async function showDemoReset() {
+    try {
+      await syncDemoRound();
+      if (currentAccount) return;
+      showDialog(t("清空示範資料？"), `<p>${t(diningHost.shared
+        ? "所有參與者的手作報名、報到、領餐與扣券紀錄都會清空。"
+        : "此瀏覽器的手作報名、報到、領餐與扣券紀錄都會清空。")}</p>
+        <p class="form-hint">${t("保留示範帳號並還原預設場次與餐食配額。")}</p>
+        <p id="demo-reset-error" class="inline-error" role="alert" hidden></p>
+        <div class="dialog-actions"><button class="button button-outline" type="button" data-action="close-dialog">${t("取消")}</button>
+        <button class="button button-primary" type="button" data-action="demo-reset-confirm" data-round="${demoRound}">${t("確認清空")}</button></div>`);
+    } catch (error) { fieldError("login-error", error.message); }
+  }
+
+  async function confirmDemoReset(button) {
+    if (resetBusy) return;
+    resetBusy = true;
+    button.disabled = true;
+    try {
+      const expected = Number(button.dataset.round);
+      const next = diningHost.shared ? await diningHost.resetDemo(expected) : expected + 1;
+      await applyDemoRound(next);
+      if (dialog.open) dialog.close();
+    } catch (error) {
+      if (error.status === 409) await syncDemoRound().catch(() => {});
+      if (dialog.open) fieldError("demo-reset-error", error.message);
+    } finally { resetBusy = false; button.disabled = false; }
+  }
+
+  function enterDemoRolePicker() {
+    if (diningHost.shortcuts && location.hash === "#login") {
+      diningHost.logout();
+      rememberAccount(null);
+    }
+  }
+
   function showAccount() {
     showDialog(t(roles[currentAccount.role].name), `<p class="form-hint">${display(currentAccount.name)} · ${escapeHtml(currentAccount.employeeNumber)}</p>
-      <div class="dialog-actions">${isFamily() ? `<button class="button button-primary" data-action="qr" type="button">${t("我的 QR Code")}</button>` : ""}
-      <button class="button button-quiet" data-action="logout" type="button">${t("切換角色")}</button></div>`);
+      <div class="dialog-actions">${isFamily() ? `<a class="button button-outline" href="#dining" data-action="open-dining">${t("我的餐食")}</a><button class="button button-primary" data-action="qr" type="button">${t("我的 QR Code")}</button>` : ""}
+      <button class="button button-quiet" data-action="logout" type="button">${t(diningHost.shortcuts ? "切換角色" : "登出")}</button></div>`);
   }
 
   async function showQr() {
@@ -1611,9 +1850,9 @@
     const image = canvas.toDataURL("image/png");
     showDialog(t("我的 QR Code"), `<div class="qr-dialog">
       <strong>${display(account.name)}</strong>
-      <p>${icon("people")} ${t("全家共用・入場、手作、領餐")}</p>
+      <p>${icon("people")} ${t("全家共用・入場、手作、主餐與餐券")}</p>
       <div class="qr-frame"><img src="${image}" width="232" height="232" alt="${t("中央有康橋校徽的家庭 QR Code")}"></div>
-      <p class="qr-reference">${t("示範代碼")} <code>${escapeHtml(account.code)}</code></p>
+      <p class="qr-reference">${t(diningHost.shortcuts ? "示範代碼" : "家庭代碼")} <code>${escapeHtml(account.code)}</code></p>
       <a class="button button-quiet" href="${image}" download="family-day-qr.png">${icon("download")} ${t("下載 QR Code")}</a>
     </div>`);
   }
@@ -1763,88 +2002,125 @@
     node.textContent = t(message);
   }
 
-  async function readQrFile(file) {
-    if (file.size > 8 * 1024 * 1024) throw new Error(t("請選擇 8 MB 以內的 QR Code 圖片。"));
-    const url = URL.createObjectURL(file);
-    try {
-      const photo = new Image();
-      photo.src = url;
-      await photo.decode();
-      const ratio = Math.min(1, 1400 / Math.max(photo.naturalWidth, photo.naturalHeight));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(photo.naturalWidth * ratio));
-      canvas.height = Math.max(1, Math.round(photo.naturalHeight * ratio));
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      context.fillStyle = "#fff";
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(photo, 0, 0, canvas.width, canvas.height);
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-      const result = window.jsQR(pixels.data, pixels.width, pixels.height);
-      if (!result) throw new Error(t("讀不到 QR Code，請使用清楚的 QR Code 圖片。"));
-      return result.data;
-    } finally {
-      URL.revokeObjectURL(url);
-    }
-  }
-
   function lookup(code) {
     if (!canCheckInSession(readState(), ui.staffSession)) return;
-    ui.staffCode = code;
-    ui.lookupCode = code.trim().toUpperCase();
+    const normalized = code.trim().toUpperCase();
+    ui.staffCode = normalized.length <= 80 ? normalized : "";
+    ui.lookupCode = ui.staffCode;
     ui.staffMessage = "";
     render();
   }
 
-  function refreshMealResult(state = readState()) {
+  function refreshMealResult() {
     const result = document.getElementById("meal-result");
-    if (isMealStaff() && result) result.innerHTML = mealResult(state);
+    if (atDiningCounter() && result) result.innerHTML = mealResult();
   }
 
-  function refreshMealDashboard() {
-    const statistics = document.getElementById("meal-statistics");
-    if (!isMealStaff() || !statistics) return;
-    const state = readState();
-    refreshMealResult(state);
-    statistics.innerHTML = renderMealStatistics(state);
+  async function refreshDiningData(force = false) {
+    const page = currentPage();
+    if (!["home", "dining", "meal", "vouchers"].includes(page) || document.hidden) return;
+    const view = food;
+    if (view.refreshPage === page) {
+      if (force === true) view.refreshAgain = true;
+      return;
+    }
+    view.refreshPage = page;
+    const revision = ++view.refreshVersion;
+    const wallet = page === "home" || page === "dining";
+    const scanCode = ui.mealCode, scanVersion = view.scanVersion;
+    try {
+      const [data, scan] = await Promise.all([
+        wallet ? dining.wallet() : page === "meal" ? dining.roster() : dining.booth(),
+        !wallet && scanCode && view.scan && !view.busy && !view.receipt ? dining.lookup(scanCode) : null
+      ]);
+      if (view !== food || revision !== view.refreshVersion || page !== currentPage()) return;
+      view.error = "";
+      if (wallet) view.wallet = data; else view.desk = data;
+      if (scan && scanCode === ui.mealCode && scanVersion === view.scanVersion && !view.busy && !view.receipt &&
+          JSON.stringify(scan) !== JSON.stringify(view.scan)) { view.scan = scan; refreshMealResult(); }
+    } catch (error) {
+      if (view !== food || revision !== view.refreshVersion || page !== currentPage()) return;
+      view.error = error.message;
+    } finally {
+      if (view.refreshVersion === revision) {
+        view.refreshPage = "";
+        if (view.refreshAgain && view === food) queueMicrotask(refreshDiningData);
+        view.refreshAgain = false;
+      }
+    }
+    const target = wallet ? main.querySelector("[data-family-dining]") : document.getElementById(page === "meal" ? "meal-statistics" : "booth-statistics");
+    if (target) {
+      const html = wallet ? familyDiningContent(page === "home") : page === "meal" ? renderMealStatistics(view.desk) : renderBoothStatistics();
+      if (target._diningHtml !== html) { target.innerHTML = html; target._diningHtml = html; }
+    }
   }
 
   function clearMealLookup() {
+    food.scanVersion++;
+    food.invalidScan = false;
+    food.loading = false;
+    food.scan = null;
+    food.receipt = null;
+    food.quantity = 1;
     ui.mealCode = "";
     fieldError("meal-error", "");
     refreshMealResult();
   }
 
-  function lookupMeal(code) {
-    if (!isMealStaff() || currentPage() !== "meal") return;
-    stopMealCamera();
-    document.getElementById("meal-qr-file").value = "";
+  async function lookupMeal(code) {
+    if (!atDiningCounter() || food.busy || dining.pending()) return;
+    stopQrCamera();
     clearMealLookup();
     const normalized = code.trim().toUpperCase();
-    if (normalized.length > 80) return fieldError("meal-error", t("查無此家庭 QR Code。"));
+    const view = food, version = view.scanVersion;
+    if (!normalized || normalized.length > 80) {
+      view.invalidScan = true;
+      syncQrCamera();
+      return fieldError("meal-error", t("查無此家庭 QR Code。"));
+    }
     ui.mealCode = normalized;
+    view.loading = true;
     document.getElementById("meal-code").value = normalized;
+    main.querySelector(".manual-lookup").open = false;
     refreshMealResult();
+    syncQrCamera();
+    try {
+      const result = await dining.lookup(normalized);
+      if (food !== view || view.scanVersion !== version) return;
+      view.loading = false;
+      view.scan = result;
+      refreshMealResult();
+    } catch (error) {
+      if (food === view && view.scanVersion === version) { view.loading = false; refreshMealResult(); fieldError("meal-error", error.message); }
+    }
   }
 
-  async function confirmMeal(form) {
-    const staff = currentAccount;
-    const family = demo.accounts.find(account => account.code === ui.mealCode);
-    const portions = Number(form.dataset.portions);
-    if (!family || !Number.isSafeInteger(portions) || portions < 1) return;
-    form.querySelector('button[type="submit"]').disabled = true;
+  async function confirmDining(retry) {
+    const view = food;
+    if (!atDiningCounter() || view.busy) return;
+    const draft = retry ? dining.pending() : view.scan ? { code: ui.mealCode, quantity: isMealStaff() ? view.scan.portions : view.quantity } : null;
+    if (!draft) return;
+    view.busy = true;
+    const scanControls = main.querySelectorAll("#meal-lookup input, #meal-lookup button, [data-action='scan-next'], [data-action='meal-demo']");
+    scanControls.forEach(control => { control.disabled = true; });
+    refreshMealResult();
+    fieldError("meal-error", "");
     try {
-      await updateState(state => {
-        if (currentAccount !== staff || !isMealStaff()) throw new Error(t("請重新登入領餐工作台。"));
-        if (mealPickup(state, family.id)) throw new Error(t("此家庭已領取便當。"));
-        if (familyMealPortions(state, family) !== portions) throw new Error(t("應領份數已更新。請核對後再確認領餐。"));
-        const receipt = { accountId: family.id, portions, staffId: staff.id, confirmedAt: new Date().toISOString() };
-        return { ...state, mealPickups: [...(state.mealPickups ?? []), receipt] };
-      });
-      if (currentAccount === staff) showToast(t`已確認領取 ${portions} 份便當。`);
+      const receipt = await dining.collect(draft.code, draft.quantity, view.scan?.name);
+      if (view !== food) return;
+      view.scan = null;
+      view.receipt = receipt;
+      ui.mealCode = draft.code;
     } catch (error) {
-      if (currentAccount === staff && ui.mealCode === family.code) fieldError("meal-error", error.message);
+      if (view !== food) return;
+      if (error.status === 409 && !dining.pending()) {
+        try { view.scan = await dining.lookup(draft.code); } catch { view.scan = null; }
+      }
+      if (view === food) fieldError("meal-error", error.message);
     } finally {
-      refreshMealDashboard();
+      view.busy = false;
+      scanControls.forEach(control => { control.disabled = false; });
+      if (view === food) { refreshMealResult(); syncQrCamera(); refreshDiningData(true); }
     }
   }
 
@@ -1859,18 +2135,15 @@
     </div>`;
   }
 
-  function validateMealRoster(state, rows) {
-    const families = new Map(demo.accounts.map(family => [family.employeeNumber.toUpperCase(), family]));
+  function validateMealRoster(households, rows) {
+    const families = new Map(households.map(f => [f.employeeNumber.toUpperCase(), f]));
     const seen = new Set();
     return rows.map(row => {
-      const key = row.employeeNumber.toUpperCase();
-      const family = families.get(key);
-      const rowNumber = row.rowNumber;
-      if (!family) throw new Error(t`第 ${rowNumber} 列的員工編號查無家庭帳號。`);
-      if (seen.has(key)) throw new Error(t`第 ${rowNumber} 列的員工編號重複。`);
+      const key = row.employeeNumber.toUpperCase(), family = families.get(key);
+      if (!family) throw new Error(t`第 ${row.rowNumber} 列的員工編號查無家庭帳號。`);
+      if (seen.has(key)) throw new Error(t`第 ${row.rowNumber} 列的員工編號重複。`);
       seen.add(key);
-      const pickup = mealPickup(state, family.id);
-      if (pickup && pickup.portions !== row.portions) throw new Error(t`第 ${rowNumber} 列已領取 ${pickup.portions} 份，請核對此筆份數。`);
+      if (hasLunch(family) && family.portions !== row.portions) throw new Error(t`第 ${row.rowNumber} 列已領取 ${family.portions} 份，請核對此筆份數。`);
       return { ...row, employeeNumber: family.employeeNumber };
     });
   }
@@ -1890,9 +2163,9 @@
     showMealImportMessage(file ? t("正在檢查 Excel 名單…") : "");
     if (!file) return;
     try {
-      const rows = await window.FamilyDayMealRoster.read(file);
+      const [rows, households] = await Promise.all([window.FamilyDayMealRoster.read(file), dining.roster()]);
       if (!input.isConnected || input.files[0] !== file || !canImportMealRoster()) return;
-      ui.mealImportRows = validateMealRoster(readState(), rows);
+      ui.mealImportRows = validateMealRoster(households, rows);
       preview.innerHTML = mealImportPreview(ui.mealImportRows);
       showMealImportMessage(t("請核對預覽，再套用便當名單。"));
     } catch (error) {
@@ -1908,20 +2181,13 @@
     if (!rows || !canImportMealRoster()) return;
     button.disabled = true;
     try {
-      await updateState(state => {
-        if (currentAccount !== staff || !canImportMealRoster() || ui.mealImportRows !== rows) {
-          throw new Error(t("此份名單的預覽已變動，請重新選擇檔案。"));
-        }
-        const updates = validateMealRoster(state, rows);
-        const counts = Object.fromEntries(updates.map(row => [row.employeeNumber, row.portions]));
-        return { ...state, mealPortions: { ...state.mealPortions, ...counts } };
-      });
+      await dining.importRoster(rows);
       if (currentAccount !== staff || ui.mealImportRows !== rows) return;
       ui.mealImportRows = null;
       document.getElementById("meal-import-file").value = "";
       document.getElementById("meal-import-preview").replaceChildren();
-      showMealImportMessage(t`已更新 ${rows.length} 戶的便當份數。`);
-      refreshMealDashboard();
+      showMealImportMessage(t`已更新 ${rows.length} 戶的主餐與餐券額度。`);
+      refreshDiningData(true);
     } catch (error) {
       if (button.isConnected && ui.mealImportRows === rows) {
         button.disabled = false;
@@ -1930,85 +2196,229 @@
     }
   }
 
-  function stopMealCamera() {
-    if (!mealCamera) return;
-    const { video, button, stream, timer } = mealCamera;
-    mealCamera = null;
-    clearInterval(timer);
-    stream?.getTracks().forEach(track => track.stop());
-    video.srcObject = null;
-    video.hidden = true;
-    button.innerHTML = icon("qr") + " " + t("開啟相機掃描");
+  function stopQrCamera() {
+    const session = qrCamera;
+    if (!session) return;
+    qrCamera = null;
+    clearInterval(session.timer);
+    session.stream?.getTracks().forEach(track => track.stop());
+    session.video.srcObject = null;
   }
 
-  async function toggleMealCamera(button) {
-    if (mealCamera) return stopMealCamera();
-    document.getElementById("meal-qr-file").value = "";
-    clearMealLookup();
-    document.getElementById("meal-code").value = "";
-    if (!navigator.mediaDevices?.getUserMedia) {
-      return fieldError("meal-error", t("此環境無法使用相機，請讀取 QR Code 圖片或輸入代碼。"));
+  function setCameraView(panel, state, message) {
+    panel.dataset.state = state;
+    const held = state === "held";
+    panel.querySelector(".qr-camera-frame").hidden = held;
+    panel.querySelector(".qr-scan-held").hidden = !held;
+    panel.querySelector('[data-action="camera-retry"]').hidden = state !== "error";
+    const next = panel.querySelector('[data-action="scan-next"]');
+    next.disabled = atDiningCounter() && (food.busy || Boolean(dining.pending()));
+    const status = panel.querySelector("[data-camera-status]");
+    if (message && status.textContent !== t(message)) status.textContent = t(message);
+  }
+
+  function syncQrCamera(retry = false) {
+    const panel = main.querySelector("[data-qr-scanner]");
+    if (!panel || !(canCheckIn() || atDiningCounter())) { stopQrCamera(); return; }
+    const held = atDiningCounter() ? Boolean(ui.mealCode || food.invalidScan || food.busy || food.receipt || dining.pending()) : ui.lookupCode !== null;
+    if (held) { stopQrCamera(); setCameraView(panel, "held"); return; }
+    const manual = main.querySelector(".manual-lookup")?.open;
+    if (manual || document.hidden || dialog.open) {
+      stopQrCamera();
+      setCameraView(panel, "paused", manual ? "手動輸入中" : "鏡頭已暫停");
+      return;
     }
+    if (qrCamera?.panel === panel || (panel.dataset.state === "error" && retry !== true)) return;
+    stopQrCamera();
+    startQrCamera(panel);
+  }
 
-    const video = document.getElementById("meal-video");
-    const scanner = { video, button };
-    mealCamera = scanner;
-    button.textContent = t("停止相機掃描");
+  async function startQrCamera(panel) {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraView(panel, "error", window.isSecureContext ? "此裝置無法使用鏡頭，可手動輸入家庭代碼。" : "請開啟 HTTPS 示範網址以使用鏡頭。");
+      return;
+    }
+    const video = panel.querySelector("video");
+    const session = { panel, video, stream: null, timer: null };
+    qrCamera = session;
+    setCameraView(panel, "starting", "正在開啟鏡頭…");
+    const fail = message => {
+      if (qrCamera !== session) return;
+      stopQrCamera();
+      setCameraView(panel, "error", message);
+    };
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
-      if (mealCamera !== scanner) {
-        stream.getTracks().forEach(track => track.stop());
-        return;
-      }
-      scanner.stream = stream;
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }
+      });
+      // 使用者可能在等待相機權限時切換角色或離開分頁。
+      if (qrCamera !== session) { stream.getTracks().forEach(track => track.stop()); return; }
+      session.stream = stream;
+      stream.getVideoTracks()[0]?.addEventListener("ended", () => fail("鏡頭連線已中斷，請重試。"), { once: true });
       video.srcObject = stream;
-      video.hidden = false;
       await video.play();
-      if (mealCamera !== scanner) return;
-
+      if (qrCamera !== session) return;
+      setCameraView(panel, "live", "將家庭 QR Code 對準框內");
+      const guide = panel.querySelector(".qr-guide");
       const canvas = document.createElement("canvas");
       const context = canvas.getContext("2d", { willReadFrequently: true });
-      const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
-      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-      scanner.timer = setInterval(() => {
-        if (video.readyState < 2) return;
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-        const qr = window.jsQR(pixels.data, pixels.width, pixels.height);
-        if (qr?.data) lookupMeal(qr.data);
-      }, 140);
-    } catch {
-      if (mealCamera !== scanner) return;
-      stopMealCamera();
-      fieldError("meal-error", t("無法開啟相機，請確認相機權限，或讀取 QR Code 圖片。"));
+      if (!context) return fail("此裝置無法使用鏡頭，可手動輸入家庭代碼。");
+      // 對應 object-fit: cover 的中央取景框，避免讀到旁邊另一戶的碼。
+      session.timer = setInterval(() => {
+        if (qrCamera !== session || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+        const scale = Math.max(video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight);
+        if (!scale) return;
+        const crop = Math.min(video.videoWidth, video.videoHeight, guide.clientWidth / scale);
+        const size = Math.min(640, Math.round(crop));
+        if (size < 16) return;
+        if (canvas.width !== size) canvas.width = canvas.height = size;
+        context.drawImage(video, (video.videoWidth - crop) / 2, (video.videoHeight - crop) / 2, crop, crop, 0, 0, size, size);
+        const pixels = context.getImageData(0, 0, size, size);
+        const code = window.jsQR(pixels.data, size, size)?.data.trim();
+        if (!code) return;
+        stopQrCamera();
+        if (panel.dataset.qrScanner === "dining") lookupMeal(code);
+        else lookup(code);
+      }, 150);
+    } catch (error) {
+      const message = error.name === "NotAllowedError" || error.name === "SecurityError" ? "請允許網站使用鏡頭，再點重試。"
+        : error.name === "NotFoundError" ? "找不到鏡頭，可手動輸入家庭代碼。" : "無法開啟鏡頭，請確認裝置後重試。";
+      fail(message);
     }
+  }
+
+  function scanNextFamily() {
+    if (atDiningCounter()) {
+      if (food.busy || dining.pending()) return;
+      clearMealLookup();
+      document.getElementById("meal-code").value = "";
+      main.querySelector(".manual-lookup").open = false;
+      syncQrCamera(true);
+    } else if (canCheckIn()) {
+      ui.staffCode = "";
+      ui.lookupCode = null;
+      ui.staffMessage = "";
+      render();
+    }
+  }
+
+  async function signIn(number, password, demoAccount) {
+    if (loginBusy || currentAccount) return;
+    loginBusy = true;
+    try {
+      if (diningHost.shortcuts) await syncDemoRound();
+      const account = diningHost.shared ? await diningHost.login(number, password, Boolean(demoAccount)) : demoAccount;
+      openDemoAccount(account);
+    } catch (error) {
+      fieldError("login-error", error.message);
+    } finally { loginBusy = false; }
   }
 
   async function handleClick(event) {
     const button = event.target.closest("[data-action]");
     if (!button) return;
     const { action, session, filter } = button.dataset;
+    if (action === "close-dialog") { if (!resetBusy) dialog.close(); return; }
+    if (!currentAccount && diningHost.shortcuts) {
+      if (action === "demo-join-zoom" && main.contains(button)) {
+        const image = main.querySelector(".demo-join-code img");
+        if (image) showDialog(t("手機加入 Demo"), `<div class="demo-join-zoom"><img src="${image.src}" alt="${image.alt}">
+          <p>${t("用手機相機掃碼，選擇角色即可開始。")}</p></div>`);
+        return;
+      }
+      if (action === "demo-reset" && main.contains(button)) { await showDemoReset(); return; }
+      if (action === "demo-reset-confirm" && dialog.contains(button)) { await confirmDemoReset(button); return; }
+    }
     if (action === "demo-login") {
       const account = accountsById.get(button.dataset.account);
-      if (!currentAccount && account && main.contains(button)) openDemoAccount(account);
+      if (diningHost.shortcuts && account && main.contains(button)) await signIn(account.employeeNumber, null, account);
       return;
     }
     if (!currentAccount) return;
-    const mealAction = ["meal-camera", "meal-demo", "apply-meal-import", "export-meal-report"].includes(action);
-    const accountAction = ["account", "close-dialog", "logout"].includes(action);
+    if (action === "camera-retry" || action === "scan-next") {
+      if (!(atDiningCounter() || canCheckIn()) || !main.contains(button)) return;
+      if (action === "camera-retry") syncQrCamera(true);
+      else scanNextFamily();
+      return;
+    }
+    const counterAction = ["meal-demo", "dining-retry"].includes(action);
+    const mealAction = ["apply-meal-import", "export-meal-report"].includes(action);
+    const voucherAction = ["voucher-minus", "voucher-plus"].includes(action);
+    const accountAction = ["account", "logout"].includes(action);
     const checkinAction = ["checkin-demo", "apply-import"].includes(action);
-    if (mealAction && !isMealStaff()) return;
-    if (isMealStaff() && !mealAction && !accountAction) return;
+    if (mealAction && !isMealStaff() || counterAction && !atDiningCounter() || voucherAction && !isVoucherVendor()) return;
+    if (atDiningCounter() && !(mealAction || counterAction || voucherAction || accountAction)) return;
+    if (food.busy && (counterAction || voucherAction)) return;
     if (checkinAction && !canCheckIn()) return;
     if (canCheckIn() && !checkinAction && !accountAction) return;
     switch (action) {
       case "account": showAccount(); break;
-      case "close-dialog": dialog.close(); break;
-      case "logout": openDemoAccount(null); break;
+      case "logout": diningHost.logout(); openDemoAccount(null); break;
+      case "open-dining": if (dialog.open) dialog.close(); break;
+      case "dining-retry": await confirmDining(true); break;
+      case "voucher-minus":
+      case "voucher-plus":
+        if (!food.scan) break;
+        food.quantity = Math.max(1, action === "voucher-minus" ? food.quantity - 1 : Math.min(food.scan.remaining, food.quantity + 1));
+        refreshMealResult();
+        main.querySelector('[data-action="' + action + '"]:not(:disabled)')?.focus({ preventScroll: true });
+        break;
       case "qr": showQr(); break;
       case "toggle-festival": festivalMotion.toggle(); break;
-      case "meal-camera": await toggleMealCamera(button); break;
+      case "guide-home": {
+        if (currentPage() !== "home" || !Object.hasOwn(guides.cast, button.dataset.guide)) break;
+        homeGuide = button.dataset.guide;
+        homeQuestion = "";
+        const panel = button.closest("[data-home-guides]");
+        for (const choice of panel.querySelectorAll('[data-action="guide-home"]')) {
+          choice.setAttribute("aria-pressed", String(choice.dataset.guide === homeGuide));
+        }
+        panel.querySelector("[data-guide-speech]").innerHTML = guides.speech(homeGuide, "", guideContext(readState()));
+        break;
+      }
+      case "guide-map": showMapGuide(button.dataset.guide); break;
+      case "guide-visit":
+      case "guide-resume":
+        if (dialog.open && currentPage()==="directory") {
+          dialog.close();
+          if (button.dataset.action==="guide-resume") directoryMap?.resumeGuide(button.dataset.guide);
+          else directoryMap?.visitGuide(button.dataset.guide,button.dataset.venue);
+        }
+        break;
+      case "guide-place": {
+        const {guide,station}=button.dataset;
+        if (dialog.open && currentPage()==="directory" && Object.hasOwn(guides.props,station)) {
+          dialog.close();
+          directoryMap?.placeGuide(guide,station);
+        }
+        break;
+      }
+      case "guide-watch":
+        if (dialog.open && currentPage() === "directory") {
+          dialog.close();
+          directoryMap?.watchGuide(button.dataset.guide);
+        }
+        break;
+      case "guide-question": {
+        const { guide, question } = button.dataset;
+        if (!Object.hasOwn(guides.cast, guide) || !guides.cast[guide].topics.includes(question)) break;
+        const speech = button.closest("[data-guide-speech]");
+        if (speech.closest("[data-home-guides]")) homeQuestion = question;
+        const next = document.createElement("template");
+        next.innerHTML = guides.speech(guide, question, guideContext(readState()));
+        speech.querySelector(".guide-answer").replaceChildren(...next.content.querySelector(".guide-answer").childNodes);
+        for (const choice of speech.querySelectorAll("[data-question]")) {
+          choice.setAttribute("aria-pressed", String(choice.dataset.question === question));
+        }
+        break;
+      }
+      case "guide-follow":
+        if (dialog.open) dialog.close();
+        if (button.hash === location.hash && currentPage() === "directory") {
+          selectDirectoryArea(currentRoute().sessionId);
+          focusDirectorySection("directory-map");
+        }
+        break;
       case "apply-meal-import": await applyMealRoster(button); break;
       case "export-meal-report": await exportMealReport(button); break;
       case "meal-demo": {
@@ -2088,7 +2498,12 @@
 
   async function handleSubmit(event) {
     const form = event.target;
-    if (!["booking-form", "cancel-booking-form", "lookup-form", "onsite-checkin", "confirm-checkin", "meal-lookup", "confirm-meal"].includes(form.id)) return;
+    if (form.id === "dining-login-form") {
+      event.preventDefault();
+      await signIn(form.elements.number.value, form.elements.password.value, null);
+      return;
+    }
+    if (!["confirm-vouchers", "booking-form", "cancel-booking-form", "lookup-form", "onsite-checkin", "confirm-checkin", "meal-lookup", "confirm-meal"].includes(form.id)) return;
     event.preventDefault();
 
     if (form.id === "cancel-booking-form") {
@@ -2100,10 +2515,10 @@
       return;
     }
 
-    if (form.id === "meal-lookup" || form.id === "confirm-meal") {
-      if (!isMealStaff() || currentPage() !== "meal" || !main.contains(form)) return;
-      if (form.id === "meal-lookup") lookupMeal(form.elements.code.value);
-      else await confirmMeal(form);
+    if (["meal-lookup", "confirm-meal", "confirm-vouchers"].includes(form.id)) {
+      if (!atDiningCounter() || !main.contains(form)) return;
+      if (form.id === "meal-lookup") await lookupMeal(form.elements.code.value);
+      else if (form.id === (isMealStaff() ? "confirm-meal" : "confirm-vouchers")) await confirmDining(false);
       return;
     }
 
@@ -2175,36 +2590,13 @@
       refreshTimeDisplays();
     } else if (input.id === "meal-import-file" && canImportMealRoster()) {
       await prepareMealRoster(input);
-    } else if (input.id === "meal-qr-file" && isMealStaff() && input.files[0]) {
-      stopMealCamera();
-      clearMealLookup();
-      document.getElementById("meal-code").value = "";
-      const file = input.files[0];
-      try {
-        const code = await readQrFile(file);
-        if (input.isConnected && input.files[0] === file) lookupMeal(code);
-      } catch (error) {
-        if (!input.isConnected || input.files[0] !== file) return;
-        input.value = "";
-        fieldError("meal-error", error instanceof DOMException ? t("無法讀取 QR Code 圖片。") : error.message);
-      }
     } else if (input.id === "staff-session" && canCheckIn()) {
       ui.staffSession = input.value;
+      ui.staffCode = "";
       ui.lookupCode = null;
       ui.staffMessage = "";
       render();
       document.getElementById("staff-session").focus();
-    } else if (input.id === "qr-file" && canCheckIn() && input.files[0]) {
-      const session = ui.staffSession;
-      try {
-        const code = await readQrFile(input.files[0]);
-        if (input.isConnected && canCheckIn() && ui.staffSession === session) lookup(code);
-      } catch (error) {
-        if (!input.isConnected) return;
-        ui.staffMessage = error.message;
-        ui.lookupCode = null;
-        if (canCheckIn()) render();
-      }
     } else if (input.id === "import-file" && canImportSessions() && input.files[0]) {
       try {
         const data = (await input.files[0].text()).replace(/^\uFEFF/, "");
@@ -2234,15 +2626,15 @@
   document.addEventListener("submit", handleSubmit);
   document.addEventListener("change", handleChange);
   document.addEventListener("input", event => {
-    if (event.target.id === "meal-code" && isMealStaff()) {
-      stopMealCamera();
-      document.getElementById("meal-qr-file").value = "";
+    if (event.target.id === "meal-code" && atDiningCounter() && !food.busy) {
       clearMealLookup();
+      syncQrCamera();
     }
     if (event.target.id === "staff-code") {
       ui.staffCode = event.target.value;
       ui.lookupCode = null;
       document.getElementById("staff-result")?.replaceChildren();
+      syncQrCamera();
     }
     if (event.target.id === "seats" || event.target.id === "use-free") {
       fieldError("booking-error", "");
@@ -2255,6 +2647,7 @@
     main.focus();
   });
   window.addEventListener("hashchange", () => {
+    enterDemoRolePicker();
     if (dialog.open) dialog.close();
     const jumpToDirectory = location.hash === ui.directoryJumpHash;
     const stayOnMap = location.hash === ui.directoryMapHash;
@@ -2269,11 +2662,26 @@
     }
   });
   window.addEventListener("storage", event => {
-    if (!currentAccount || event.key !== storageKey) return;
-    if (isMealStaff()) refreshMealDashboard();
+    if (event.key !== storageKey) return;
+    if (diningHost.shortcuts && (readState().demoRound ?? 0) > demoRound) {
+      syncDemoRound().catch(() => {});
+      return;
+    }
+    if (!currentAccount) return;
+    if (atDiningCounter() || currentPage() === "dining") refreshDiningData();
     else render();
   });
-  window.addEventListener("pagehide", stopMealCamera);
+  window.addEventListener("pagehide", stopQrCamera);
+  window.addEventListener("pageshow", () => syncQrCamera());
+  document.addEventListener("visibilitychange", () => syncQrCamera());
+  dialog.addEventListener("close", () => {
+    if (!dialog.open) directoryMap?.setTalking("");
+    syncQrCamera();
+  });
+  dialog.addEventListener("cancel", event => { if (resetBusy) event.preventDefault(); });
+  main.addEventListener("toggle", event => {
+    if (event.target.matches(".manual-lookup")) syncQrCamera();
+  }, true);
   festivalMotion.subscribe(syncHomeFestivalMotion);
 
   function refreshTimeDisplays(force = false) {
@@ -2308,5 +2716,23 @@
   setInterval(refreshTimeDisplays, 15000);
   window.addEventListener("focus", () => refreshTimeDisplays());
   window.addEventListener("resize", updateTimetableLine);
-  render();
+  window.addEventListener("focus", refreshDiningData);
+  document.addEventListener("visibilitychange", refreshDiningData);
+  window.addEventListener("dining-session-ended", () => { if (currentAccount) openDemoAccount(null); });
+  setInterval(refreshDiningData, 6000);
+  enterDemoRolePicker();
+  if (diningHost.shared && diningHost.shortcuts && localDemoHost()) {
+    setInterval(refreshLocalInvite, 30000);
+    document.addEventListener("visibilitychange", refreshLocalInvite);
+  }
+  if (diningHost.shared && diningHost.shortcuts) {
+    const checkRound = () => { if (!document.hidden) syncDemoRound().catch(() => {}); };
+    window.addEventListener("focus", checkRound);
+    document.addEventListener("visibilitychange", checkRound);
+    setInterval(checkRound, 6000);
+  }
+  if (diningHost.shared) {
+    syncDemoRound(false).then(() => diningHost.session()).then(account => { if (account) rememberAccount(account); render(); })
+      .catch(error => { render(); fieldError("login-error", error.message); });
+  } else render();
 })();

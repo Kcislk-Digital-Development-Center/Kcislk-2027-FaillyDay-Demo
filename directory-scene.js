@@ -4,13 +4,19 @@ import {
   Scene, ShadowMaterial, Shape, ShapeGeometry, TOUCH, Vector2, Vector3, WebGLRenderer
 } from "three";
 import { OrbitControls } from "./vendor/three/OrbitControls.js";
-import { campusSize, createCampus } from "./directory-campus.js?v=3";
-import { createFestivalDecorations } from "./directory-festival.js?v=2";
+import { campusSize, createCampus } from "./directory-campus.js?v=6";
+import { createFestivalDecorations } from "./directory-festival.js?v=3";
+import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=1";
+import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=7";
+import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=4";
+import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=2";
 
 const { t } = window.FamilyDayI18n;
 
 const overviewTarget = new Vector3(0, 1.5, 0);
-const overviewOffset = new Vector3(0, 140, 52);
+const overviewOffset = new Vector3(0,184,62);
+const exploreOffset = new Vector3(12,133,112);
+const exploreTarget = new Vector3(0,1.5,-2);
 const overheadOffset = new Vector3(0, 150, .015);
 const decorationFrameInterval = 1000 / 30;
 
@@ -19,10 +25,11 @@ function addLighting(scene) {
   sun.position.set(-53, 92, 44);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -92, right: 92, top: 89, bottom: -89, near: 1, far: 208 });
+  Object.assign(sun.shadow.camera, {left:-155,right:155,top:140,bottom:-140,near:1,far:480});
+  sun.position.multiplyScalar(1.85);
   sun.shadow.normalBias = .11;
   sun.shadow.bias = -.00015;
-  const ground = new Mesh(new PlaneGeometry(270, 270), new ShadowMaterial({ color: 0x573d27, opacity: .16 }));
+  const ground = new Mesh(new PlaneGeometry(campusSize.width*2,campusSize.width*2), new ShadowMaterial({ color: 0x573d27, opacity: .16 }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -3.16;
   ground.receiveShadow = true;
@@ -92,7 +99,7 @@ function chooseLabelBox(model, label, bounds, occupied) {
   return nearest;
 }
 
-export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom, festivalMotion, onSelect, onZoomChange, onEffectsChange, onUnavailable }) {
+export function createDirectoryScene(view, centers, { imageFrameWidth, festivalMotion, onSelect, onTalk, onZoomChange, onEffectsChange, onUnavailable }) {
   const canvas = view.querySelector("canvas");
   const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, powerPreference: "low-power" });
   if (!gl) return null;
@@ -106,10 +113,36 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
 
   const scene = new Scene();
   addLighting(scene);
-  const { campus, landmarks } = createCampus(centers);
+  const { campus, landmarks, landingSurfaces } = createCampus(centers);
   const decorations = createFestivalDecorations(campusSize);
   const { guides, hitAreas } = createRegionGuides(centers);
-  scene.add(campus, decorations.group, guides);
+  const characters = createMapCharacters(campusSize);
+  const fairground = createCampusDetails(campusSize);
+  const guideLayer = view.querySelector(".directory-model-labels");
+  const { cast, words } = window.FamilyDayGuides;
+  const section = view.closest(".directory-map");
+  for (const actor of characters.actors) {
+    actor.caption = section.querySelector(`[data-guide-status="${actor.id}"]`);
+    const { min, max } = actor.duty.bounds;
+    actor.footprint = {
+      anchor: actor.duty.bounds.getCenter(new Vector3()),
+      corners: [min.x,max.x].flatMap(x=>[min.y,max.y].flatMap(y=>[min.z,max.z].map(z=>new Vector3(x,y,z))))
+    };
+    const button = document.createElement("button");
+    const name = words(...cast[actor.id].name);
+    button.type = "button";
+    button.className = "guide-beacon";
+    button.dataset.action = "guide-map";
+    button.dataset.guide = actor.id;
+    button.setAttribute("aria-label", words("和" + name + "聊聊", "Talk to " + name));
+    button.setAttribute("aria-haspopup", "dialog");
+    button.title = name;
+    button.hidden = true;
+    guideLayer.append(button);
+    actor.button = button;
+  }
+  const pickTargets = characters.actors.flatMap(actor => [actor.root,actor.duty.station.group]);
+  scene.add(campus, fairground, decorations.group, guides, characters.group);
 
   const camera = new OrthographicCamera(-1, 1, 1, -1, .5, 420);
   camera.position.copy(overviewTarget).add(overviewOffset);
@@ -118,8 +151,12 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
   controls.minPolarAngle = .13;
   controls.maxPolarAngle = 1.14;
   controls.minZoom = 1;
-  controls.maxZoom = 3.4;
-  controls.maxTargetRadius = 68;
+  controls.maxZoom = 16;
+  controls.maxTargetRadius = Math.hypot(campusSize.width,campusSize.depth)/2;
+  controls.mouseButtons.LEFT = MOUSE.PAN;
+  controls.mouseButtons.RIGHT = MOUSE.ROTATE;
+  controls.touches.ONE = TOUCH.PAN;
+  controls.touches.TWO = TOUCH.DOLLY_ROTATE;
   controls.screenSpacePanning = false;
   controls.rotateSpeed = .58;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -137,14 +174,15 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
     const corners = [min.x, max.x].flatMap(x => [min.y, max.y].flatMap(y => [min.z, max.z].map(z => new Vector3(x, y, z))));
     return { id, element, anchor, corners, width: 0, height: 0, leader: view.querySelector(`[data-model-leader="${id}"]`) };
   });
-  const models = [...landmarks.values()].map(({ model }) => model);
+  pickTargets.push(...[...landmarks.values()].map(({model})=>model));
   const labelRay = new Vector3();
   const picking = new Raycaster();
   const pointer = new Vector2();
   const listeners = new AbortController();
   const { signal } = listeners;
   const activePointers = new Set();
-  const bounds = { width: 0, height: 0 };
+  const bounds = {width:0,height:0};
+  let toolbarBoxes = [];
   let press = null;
   let selected = "";
   let perspective = "depth";
@@ -153,8 +191,15 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
   let frame = 0;
   let motion = null;
   let cameraDirty = true;
+  let actorsDirty = true;
+  let fullOverview = false;
+  let watchArrival = null;
   let decorationTime = 0;
   let lastDecorationFrame = null;
+
+  const tour=createVenueTour(view,{scene,camera,centers,landmarks,landingSurfaces,campusSize,characters,redraw:redrawCharacters,signal});
+  const dragging=bindGuideDrag(view,{camera,characters,controls,pick,tour,onTalk,onPlace:placeGuide,onStand:standGuide,
+    onLift() { motion=null;watchArrival=null; }, redraw:redrawCharacters,signal});
 
   function projectModel(label) {
     const point = labelRay.copy(label.anchor).project(camera);
@@ -174,9 +219,47 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
     return box;
   }
 
+
+  function projectCharacters() {
+    for (const actor of characters.actors) {
+      const {body,head,anchor,button} = actor;
+      const p = body.localToWorld(anchor.copy(head)).project(camera);
+      const left = Math.round((p.x+1)*bounds.width/2-22);
+      const top = Math.round((1-p.y)*bounds.height/2-37);
+      const covered=toolbarBoxes.some(r=>left+22>r.left && left+22<r.right && top+22>r.top && top+22<r.bottom);
+      button.hidden = covered || Math.abs(p.z)>=1 || left<0 || left+44>bounds.width || top<0 || top+44>bounds.height;
+      if (!button.hidden && (left!==actor.labelX || top!==actor.labelY)) {
+        button.style.transform = `translate(${left}px, ${top}px)`;
+        actor.labelX=left; actor.labelY=top;
+      }
+      button.dataset.parked=String(Boolean(actor.visit));
+      button.dataset.venue=actor.visit?.area || "";
+      const phase = festivalMotion.enabled || ["carried","talking","parked","introducing"].includes(actor.phase) ? actor.phase : "paused";
+      if (button.dataset.phase===phase && button.dataset.station===actor.duty.id) continue;
+      button.dataset.phase=phase;
+      button.dataset.station=actor.duty.id;
+      const caption = {
+        going: actor.duty.spot.to, working: actor.duty.spot.work, returning: ["返回迎賓處","Returning to greet visitors"],
+        waiting: ["迎接來賓","Greeting visitors"], talking: ["對話中","In conversation"],
+        parked: ["在這裡迎賓","Greeting visitors here"], introducing: ["介紹這個場域","Introducing this venue"],
+        queued: ["在道具旁等候","Waiting for the prop"], carried: ["拿起中","Being carried"],
+        paused: actor.placed && actor.phase==="working" ? actor.duty.spot.work : ["動作已暫停","Animation paused"]
+      }[phase];
+      const text = words(...caption);
+      button.title = words(...cast[actor.id].name) + " · " + text;
+      if (actor.caption) actor.caption.textContent = text;
+    }
+  }
+
   function projectLabels() {
-    const projected = labels.map(label => ({ label, model: projectModel(label) }));
-    const occupied = projected.map(({ model }) => model);
+    const projected = labels.map(label => ({label,model:projectModel(label)}));
+    const occupied = projected.map(({model}) => model).concat(toolbarBoxes);
+    // 場地文字避開整條動線；行走時只更新對話提示，不需要每幀重排七個地名。
+    for (const actor of characters.actors) {
+      const box = projectModel(actor.footprint);
+      box.top -= 34;
+      occupied.push(box);
+    }
     const distanceToCenter = entry => Math.abs(entry.model.x - bounds.width / 2);
     projected.sort((a, b) => Number(b.label.id === selected) - Number(a.label.id === selected) || distanceToCenter(b) - distanceToCenter(a));
     for (const { label, model } of projected) {
@@ -212,12 +295,26 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
     controls.update();
     const runningEffects = inViewport && !document.hidden && festivalMotion.enabled;
     const movingDecorations = runningEffects && (lastDecorationFrame === null || time - lastDecorationFrame >= decorationFrameInterval);
+    let delta = 0;
     if (movingDecorations) {
-      if (lastDecorationFrame !== null) decorationTime += Math.min((time - lastDecorationFrame) / 1000, .12);
+      if (lastDecorationFrame !== null) delta = Math.min((time - lastDecorationFrame) / 1000, .16);
+      decorationTime += delta;
       decorations.animate(decorationTime);
       lastDecorationFrame = time;
     }
-    if (cameraDirty || movingCamera || movingDecorations) renderer.render(scene, camera);
+    if (cameraDirty || movingCamera || movingDecorations || actorsDirty) {
+      actorsDirty = false;
+      characters.update(camera,delta,festivalMotion.enabled && !reducedMotion.matches);
+      renderer.render(scene,camera);
+      projectCharacters();
+      dragging.project();
+      tour.project();
+      if (watchArrival?.phase==="working") {
+        const arrived=watchArrival;
+        watchArrival=null;
+        frameActivity(arrived,true);
+      }
+    }
     if (cameraDirty || movingCamera) {
       cameraDirty = false;
       projectLabels();
@@ -230,6 +327,11 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
     if (visible && !frame) frame = requestAnimationFrame(draw);
   }
 
+  function redrawCharacters() {
+    actorsDirty = true;
+    requestDraw();
+  }
+
   function redrawCamera() {
     cameraDirty = true;
     requestDraw();
@@ -238,7 +340,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
   function updateEffects() {
     lastDecorationFrame = null;
     onEffectsChange(festivalMotion.enabled);
-    requestDraw();
+    redrawCamera();
   }
 
   function resize() {
@@ -249,7 +351,12 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
     const halfHeight = campusSize.width * bounds.height / (2 * imageFrameWidth());
     Object.assign(camera, { left: -halfHeight * aspect, right: halfHeight * aspect, top: halfHeight, bottom: -halfHeight });
     camera.updateProjectionMatrix();
-    renderer.setSize(bounds.width, bounds.height, false);
+    renderer.setSize(bounds.width,bounds.height,false);
+    const origin=view.getBoundingClientRect();
+    toolbarBoxes=[...section.querySelectorAll("[data-map-overlay]")].map(el=>{
+      const r=el.getBoundingClientRect();
+      return {left:r.left-origin.left,top:r.top-origin.top,right:r.right-origin.left,bottom:r.bottom-origin.top};
+    });
     for (const label of labels) {
       label.width = label.element.offsetWidth;
       label.height = label.element.offsetHeight;
@@ -279,16 +386,29 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
     redrawCamera();
   }
 
-  function focusCamera(animate, usePreset = false) {
-    const landmark = landmarks.get(selected);
-    const overhead = perspective === "top";
-    const target = landmark ? landmark.model.position.clone().add(new Vector3(0, 2.8, 0)) : overviewTarget;
-    const offset = overhead ? overheadOffset
-      : landmark && !usePreset ? camera.position.clone().sub(controls.target) : overviewOffset;
-    moveCamera(target, offset, landmark ? focusZoom : 1, animate);
+
+  function framedZoom(worldWidth,worldHeight) {
+    const stage=view.parentElement;
+    const unitsPerPixel=campusSize.width/imageFrameWidth();
+    return MathUtils.clamp(Math.min(stage.clientWidth*unitsPerPixel/worldWidth,
+      stage.clientHeight*unitsPerPixel/worldHeight),controls.minZoom,controls.maxZoom);
+  }
+
+  function focusCamera(animate,usePreset=false) {
+    const landmark=landmarks.get(selected), overhead=perspective==="top";
+    const exploring=!landmark && !overhead && !fullOverview;
+    const target=landmark ? landmark.model.position.clone().add(new Vector3(0,2.8,0)) : exploring ? exploreTarget : overviewTarget;
+    const offset=overhead ? overheadOffset : landmark && !usePreset ? camera.position.clone().sub(controls.target)
+      : exploring || landmark ? exploreOffset : overviewOffset;
+    const compact=view.parentElement.clientWidth<680;
+    const zoom=landmark ? framedZoom(compact?49:76,58) : exploring ? (compact ? 3.25 : 2.22) : 1;
+    moveCamera(target,offset,zoom,animate);
   }
 
   function setArea(id, animate = true) {
+    tour.dismiss();
+    watchArrival=null;
+    if (id) fullOverview = false;
     selected = id;
     for (const [areaId, landmark] of landmarks) landmark.rim.material = areaId === id ? landmark.active : landmark.accent;
     decorations.highlight(landmarks.get(id));
@@ -297,23 +417,93 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
 
   function setPerspective(next, refocus = false) {
     if (perspective === next && !refocus) return;
+    watchArrival=null;
     perspective = next;
     const overhead = next === "top";
     controls.enableRotate = !overhead;
     controls.minPolarAngle = overhead ? .0001 : .13;
-    controls.mouseButtons.LEFT = overhead ? MOUSE.PAN : MOUSE.ROTATE;
-    controls.touches.ONE = overhead ? TOUCH.PAN : TOUCH.ROTATE;
+    controls.mouseButtons.RIGHT = overhead ? MOUSE.PAN : MOUSE.ROTATE;
+    controls.touches.TWO = overhead ? TOUCH.DOLLY_PAN : TOUCH.DOLLY_ROTATE;
     canvas.setAttribute("aria-label", t(overhead ? "俯視校園地圖。方向鍵平移。" : "3D 校園模型。方向鍵平移，按住 Shift 加方向鍵旋轉。"));
     guides.visible = overhead;
     focusCamera(!overhead, true);
   }
 
   function zoomBy(multiplier) {
+    watchArrival=null;
     const zoom = MathUtils.clamp((motion?.toZoom ?? camera.zoom) * multiplier, controls.minZoom, controls.maxZoom);
     moveCamera(controls.target, camera.position.clone().sub(controls.target), zoom, true);
   }
 
+  function setTalking(id) {
+    if(id) watchArrival=null;
+    characters.setTalking(id);
+    if (visible) redrawCamera();
+  }
+
+  function watchGuide(id) {
+    tour.dismiss();
+    characters.resume(id);
+    characters.update(camera,0);
+    const actor = festivalMotion.enabled ? characters.watch(id) : characters.actors.find(item=>item.id===id);
+    if (!actor) return;
+    const close=actor.phase==="working" || !festivalMotion.enabled;
+    watchArrival=close ? null : actor;
+    frameActivity(actor,close);
+  }
+
+  function frameActivity(actor,close) {
+    const target=close ? actor.root.position.clone().lerp(actor.duty.station.group.position,.35).add(new Vector3(0,2.7,0))
+      : actor.duty.bounds.getCenter(new Vector3());
+    const span=actor.duty.bounds.getSize(new Vector3());
+    const forward=actor.duty.station.group.position.clone().sub(actor.duty.path.getPointAt(1)).setY(0).normalize();
+    const side=new Vector3(forward.z,0,-forward.x);
+    if(side.z<0) side.negate();
+    const offset=side.multiplyScalar(68).addScaledVector(forward,85).setY(91);
+    const zoom=close ? framedZoom(17,17.5) : framedZoom(Math.max(24,span.x+4),Math.max(26,span.z*.82+6));
+    moveCamera(target,perspective==="top" ? overheadOffset : offset,zoom,true);
+  }
+
+  function placeGuide(id,stationId) {
+    if (!visible) return;
+    tour.dismiss();
+    const actor=characters.place(id,stationId,festivalMotion.enabled);
+    if (!actor) return;
+    watchArrival=null;
+    delete actor.button.dataset.phase;
+    characters.update(camera,0);
+    dragging.announce(id,words(...actor.duty.spot.work));
+    frameActivity(actor,true);
+  }
+
+  function standGuide(id,area="",point=null) {
+    if (!visible || (area && !landmarks.has(area)) || (!area && !point)) return;
+    tour.dismiss();
+    const where=point || tour.positionFor(area);
+    const facing=camera.position.clone().sub(controls.target).setY(0).normalize();
+    const actor=characters.stand(id,where,facing,area);
+    if (!actor) return;
+    watchArrival=null;
+    characters.update(camera,0);
+    if (area) {
+      if (!point) {
+        const target=landmarks.get(area).model.position.clone().lerp(where,.35).add(new Vector3(0,2.5,0));
+        moveCamera(target,perspective==="top" ? overheadOffset : exploreOffset,framedZoom(30,32),true);
+      }
+      tour.show(id,area,!point);
+    }
+    redrawCharacters();
+  }
+
   function setVisible(value) {
+    if (visible && !value) {
+      dragging.cancel();
+      tour.dismiss();
+      for (const actor of characters.actors) {
+        if (actor.caption) actor.caption.textContent = words(...cast[actor.id].role);
+        delete actor.button.dataset.phase;
+      }
+    }
     visible = value;
     controls.enabled = value;
     lastDecorationFrame = null;
@@ -323,7 +513,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
   }
 
   controls.addEventListener("change", redrawCamera);
-  controls.addEventListener("start", () => { motion = null; });
+  controls.addEventListener("start", () => { motion = null; watchArrival=null; });
   reducedMotion.addEventListener("change", () => {
     controls.enableDamping = !reducedMotion.matches;
   }, { signal });
@@ -333,8 +523,20 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
     event.preventDefault();
     onUnavailable();
   }, { signal });
+
+  function pick(event) {
+    const rect = canvas.getBoundingClientRect();
+    pointer.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
+    picking.setFromCamera(pointer,camera);
+    let hit = picking.intersectObjects(pickTargets,true)[0]?.object;
+    if (!hit && perspective === "top") hit = picking.intersectObjects(hitAreas)[0]?.object;
+    while (hit && !hit.userData.guideId && !hit.userData.stationGuide && !hit.userData.areaId) hit=hit.parent;
+    return hit?.userData;
+  }
+
   canvas.addEventListener("pointerdown", event => {
-    press = event.button === 0 && !activePointers.size ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+    press = event.button === 0 && !activePointers.size
+      ? {id:event.pointerId, x:event.clientX, y:event.clientY, target:pick(event)} : null;
     activePointers.add(event.pointerId);
   }, { signal });
   canvas.addEventListener("pointermove", event => {
@@ -343,15 +545,15 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
   canvas.addEventListener("pointerup", event => {
     activePointers.delete(event.pointerId);
     const tapped = press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) <= 5;
+    const target = press?.target;
     press = null;
-    if (!tapped) return;
-    const rect = canvas.getBoundingClientRect();
-    pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
-    picking.setFromCamera(pointer, camera);
-    let hit = picking.intersectObjects(models, true)[0]?.object;
-    if (!hit && perspective === "top") hit = picking.intersectObjects(hitAreas)[0]?.object;
-    while (hit && !hit.userData.areaId) hit = hit.parent;
-    if (hit) onSelect(hit.userData.areaId);
+    if (!tapped || !target) return;
+    if (target.guideId) onTalk(target.guideId);
+    else if (target.stationGuide) {
+      const duty=characters.duties.get(target.stationGuide);
+      onTalk(duty.operator?.id || characters.actors.find(actor=>actor.duty===duty && !actor.visit)?.id || target.stationGuide);
+    }
+    else if (target.areaId) onSelect(target.areaId);
   }, { signal });
   canvas.addEventListener("pointercancel", event => {
     activePointers.delete(event.pointerId);
@@ -368,16 +570,25 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, focusZoom
   visibilityObserver.observe(view);
   updateEffects();
   return {
-    setArea, setPerspective, zoomBy, setVisible,
+    setArea,setPerspective,zoomBy,setVisible,setTalking,watchGuide,placeGuide,standGuide,
+    isParked(id) { return characters.actors.some(actor=>actor.id===id && actor.visit); },
+    resumeGuide(id) { tour.dismiss();characters.resume(id);redrawCharacters(); },
+    fitOverview() {fullOverview=true;},
+    activityName(id) {
+      const actor=characters.actors.find(item=>item.id===id);
+      return actor ? words(...actor.duty.spot.work) : "";
+    },
     destroy() {
       setVisible(false);
       observer.disconnect();
       visibilityObserver.disconnect();
       listeners.abort();
       controls.dispose();
+      for (const actor of characters.actors) actor.button.remove();
       const geometries = new Set();
       const materials = new Set();
       scene.traverse(object => {
+        if (object.isInstancedMesh) object.dispose();
         object.shadow?.dispose();
         if (object.geometry) geometries.add(object.geometry);
         if (object.material) for (const material of [object.material].flat()) materials.add(material);

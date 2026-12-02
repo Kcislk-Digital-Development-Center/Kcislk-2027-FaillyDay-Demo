@@ -4,14 +4,15 @@ import {
   Vector2, Vector3
 } from "three";
 
-export const campusSize = { width: 127.4, depth: 93.2 };
+// 以原場域圖的長寬比擴展可逛的校園，人物、攤車與桌面維持各自的尺寸。
+export const campusSize = { width: 254.8, depth: 186.4 };
 
 const palette = {
   cream: 0xf6e7ca, stone: 0xc9b395, walls: 0xe8d6bb, roof: 0x748993,
   window: 0x466070, paper: 0xfff5db, grass: 0x8ba476, grove: 0x638156,
   road: 0x8b8c80, track: 0x6697a8, court: 0x587c9d, clay: 0xc97557,
-  plum: 0x7b0356, red: 0xc84029, orange: 0xea7436, gold: 0xe2a125,
-  jade: 0x117a66, teal: 0x35797e, wood: 0x94644a
+  ink: 0x70523e, red: 0xd45942, orange: 0xdd7148, gold: 0xe8b93b,
+  jade: 0x668f70, teal: 0x418e94, wood: 0x94694b
 };
 
 // 位置依原空拍場域圖描繪，建築高度及細節採導覽用的示意比例。
@@ -44,6 +45,7 @@ export function createCampus(centers) {
   const campus = new Group();
   const materials = new Map();
   const windowPositions = [];
+  const landingSurfaces = [];
   const unitBox = new BoxGeometry();
   const sphere = new SphereGeometry(1, 14, 10);
   const getMaterial = color => {
@@ -86,6 +88,7 @@ export function createCampus(centers) {
     mesh.material = [getMaterial(top), getMaterial(side)];
     mesh.rotation.x = -Math.PI / 2;
     mesh.castShadow = height > 1;
+    landingSurfaces.push(mesh);
     return mesh;
   }
 
@@ -112,8 +115,9 @@ export function createCampus(centers) {
     const surface = new Group();
     surface.position.copy(at(u, v, elevation));
     surface.rotation.y = angle;
+    surface.scale.set(2,1,2);
     campus.add(surface);
-    box(surface, 0, 0, 0, width, .14, depth, color);
+    landingSurfaces.push(box(surface, 0, 0, 0, width, .14, depth, color));
     for (const side of [-1, 1]) {
       box(surface, side * (width / 2 - .5), .08, 0, .14, .02, depth - .9, palette.paper);
       box(surface, 0, .08, side * (depth / 2 - .5), width - 1, .02, .14, palette.paper);
@@ -147,8 +151,8 @@ export function createCampus(centers) {
     campus.add(trunk, crown);
   }
 
-  box(campus, 0, -2.5, 0, campusSize.width + .45, 1.3, campusSize.depth + .45, palette.plum);
-  box(campus, 0, -1, 0, campusSize.width, 2, campusSize.depth, palette.cream);
+  box(campus, 0, -2.5, 0, campusSize.width + .45, 1.3, campusSize.depth + .45, palette.ink);
+  landingSurfaces.push(box(campus, 0, -1, 0, campusSize.width, 2, campusSize.depth, palette.cream));
   box(campus, 0, -1.93, 0, campusSize.width + .57, .21, campusSize.depth + .57, palette.gold);
   prism([[0, 80], [11, 80], [30, 88], [40, 100], [0, 100]], .02, .08, palette.grass);
   prism([[63, 0], [100, 0], [100, 25], [88, 23], [76, 14]], .02, .08, palette.grove);
@@ -175,6 +179,7 @@ export function createCampus(centers) {
   const gymRoof = new Group();
   gymRoof.position.copy(at(66.5, 31.6, 7.56));
   gymRoof.rotation.y = .72;
+  gymRoof.scale.set(2,1,2);
   for (const x of [-5.8, 0, 5.8]) box(gymRoof, x, .18, 0, 1.15, .36, 11, 0xaab8ba);
   campus.add(gymRoof);
   court(36.2, 5.4, 4.83, 11.7, 6.6, -.06);
@@ -185,6 +190,7 @@ export function createCampus(centers) {
   const panels = new Group();
   panels.position.copy(at(22.4, 54.5, 5.76));
   panels.rotation.y = -.17;
+  panels.scale.set(2,1,2);
   for (const x of [-6.1, 0, 6.1]) {
     for (const z of [-3.2, 1.4]) {
       box(panels, x, .04, z, 5.6, .14, 3.8, 0x436479);
@@ -207,7 +213,7 @@ export function createCampus(centers) {
 
   function stage(parent) {
     box(parent, 0, 1.15, 0, 7.6, .85, 4.8, palette.red);
-    box(parent, 0, 3.25, -1.9, 7.2, 3.7, .4, palette.plum);
+    box(parent, 0, 3.25, -1.9, 7.2, 3.7, .4, palette.ink);
     for (const side of [-1, 1]) {
       cylinder(parent, side * 3.32, 3.4, 1.6, .24, .29, 4.45, palette.red);
       box(parent, side * 2.68, 3.3, -1.59, 1.27, 3.6, .42, palette.red);
@@ -262,7 +268,7 @@ export function createCampus(centers) {
       cylinder(parent, x, y + scale * 1.04, -.19, scale * .41, scale * .41, .2, palette.gold);
       cylinder(parent, x, y - scale * 1.05, -.19, scale * .19, scale * .19, scale * .38, palette.gold);
     }
-    const packet = box(parent, 1.02, 1.31, 1.86, 2.2, .17, 1.43, palette.plum);
+    const packet = box(parent, 1.02, 1.31, 1.86, 2.2, .17, 1.43, palette.ink);
     packet.rotation.y = -.29;
   }
 
@@ -279,7 +285,7 @@ export function createCampus(centers) {
     box(parent, 0, 1, .37, 6.05, .36, 4.09, palette.teal);
     const roll = cylinder(parent, -1.82, 1.55, 1.12, .69, .69, 3.53, palette.jade);
     roll.rotation.z = Math.PI / 2;
-    cylinder(parent, .77, 1.44, -.6, 1.56, 1.64, .55, palette.plum);
+    cylinder(parent, .77, 1.44, -.6, 1.56, 1.64, .55, palette.ink);
     cylinder(parent, .77, 2.38, -.6, 1.48, .91, 1.35, palette.gold);
     cylinder(parent, .77, 3.08, -.6, 1.46, 1.46, .04, palette.wood);
     const mallet = cylinder(parent, 1.59, 1.29, 1.76, .19, .28, 2.2, palette.wood);
@@ -288,7 +294,7 @@ export function createCampus(centers) {
 
   const models = {
     stage: [7.56, palette.red, stage], expo: [7.56, palette.gold, craft], market: [.34, palette.orange, market],
-    club: [4.85, palette.jade, club], culture: [.15, palette.plum, culture],
+    club: [4.85, palette.jade, club], culture: [.15, palette.ink, culture],
     food: [5.65, palette.gold, food], wellness: [5.77, palette.teal, wellness]
   };
   const landmarks = new Map();
@@ -302,8 +308,8 @@ export function createCampus(centers) {
     cylinder(model, 0, .57, 0, 4.61, 4.8, .31, palette.paper);
     draw(model);
     campus.add(model);
-    landmarks.set(id, { model, rim, accent: getMaterial(accent), active: getMaterial(palette.plum) });
+    landmarks.set(id, { model, rim, accent: getMaterial(accent), active: getMaterial(palette.ink) });
   }
 
-  return { campus, landmarks };
+  return { campus, landmarks, landingSurfaces };
 }

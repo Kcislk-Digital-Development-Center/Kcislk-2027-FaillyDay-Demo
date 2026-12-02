@@ -9,12 +9,12 @@ export function createFestivalDecorations({ width, depth }) {
   const movingLanterns = [];
   const movingFlags = [];
   const material = (color, options) => new MeshLambertMaterial({ color, ...options });
-  const red = material(0xc6252f);
-  const orange = material(0xec6033);
-  const gold = material(0xffb638);
-  const cream = material(0xffefd2);
-  const jade = material(0x13816a);
-  const plum = material(0x7b0356);
+  const red = material(0xd9533b);
+  const orange = material(0xe27249);
+  const gold = material(0xeec344);
+  const cream = material(0xfff2d9);
+  const jade = material(0x6d9e7d);
+  const brown = material(0x805e43);
   const wood = material(0x995b3a);
   const glow = material(0xe82c26, { emissive: 0xf65524, emissiveIntensity: .21 });
   const blossom = [material(0xe76d87), material(0xf895a0), material(0xffbab1)];
@@ -61,14 +61,14 @@ export function createFestivalDecorations({ width, depth }) {
     place(gate, 23.4, 69.5, -.38);
     for (const side of [-1, 1]) {
       const x = side * 3.55;
-      shape(gate, cube, plum, x, .24, 0, 1.55, .48, 1.8, true);
+      shape(gate, cube, brown, x, .24, 0, 1.55, .48, 1.8, true);
       shape(gate, column, red, x, 2.88, 0, .44, 5.3, .44, true);
       shape(gate, column, gold, x, 4.86, 0, .56, .21, .56);
       shape(gate, cube, orange, x - side * .62, 3.52, .35, .56, 2.5, .14);
       lantern(gate, x - side * .61, 5.39, 1.05, .93, side);
     }
     shape(gate, cube, red, 0, 5.46, 0, 9.5, .64, 2.48, true);
-    shape(gate, cube, plum, 0, 5.03, .66, 4.44, .99, .63);
+    shape(gate, cube, brown, 0, 5.03, .66, 4.44, .99, .63);
     for (const x of [-1.11, 0, 1.11]) {
       shape(gate, cube, gold, x, 5.04, 1, .42, .42, .08).rotation.z = Math.PI / 4;
     }
@@ -123,7 +123,7 @@ export function createFestivalDecorations({ width, depth }) {
   function lanternStand(u, v, angle, phase) {
     const stand = new Group();
     place(stand, u, v, angle);
-    shape(stand, cube, plum, 0, .23, 0, 1.65, .46, 1.7, true);
+    shape(stand, cube, brown, 0, .23, 0, 1.65, .46, 1.7, true);
     shape(stand, column, red, 0, 3.4, 0, .27, 6.52, .27, true);
     shape(stand, cube, gold, 0, 6.57, 0, 5.12, .22, .44, true);
     shape(stand, lanternShape, gold, 0, 6.83, 0, .31, .29, .31);
