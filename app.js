@@ -918,7 +918,10 @@
             }).join("")}
           </tr></thead>
           <tbody>${bands.map((band, index) => `<tr ${timetableTimeAttributes(band, now)}>
-            <th class="timetable-time" scope="row">${timeRange(band)}<time class="timetable-now-label"></time></th>
+            <th class="timetable-time" scope="row">
+              <span class="timetable-range"><time>${escapeHtml(band.start)}</time><span class="timetable-range-dash">–</span><span class="timetable-range-wave">～</span><time>${escapeHtml(band.end)}</time></span>
+              <time class="timetable-now-label"></time>
+            </th>
             ${columns.map(column => {
               const cell = column.cells[index];
               if (!cell) return "";

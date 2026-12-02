@@ -852,6 +852,7 @@ a.current-activity-card .current-activity-place svg { color: inherit; }
   white-space: nowrap;
 }
 .timetable thead .timetable-time { z-index: 5; background: var(--primary); color: var(--on-color); }
+.timetable-range-wave { display: none; }
 .timetable thead a { text-decoration: underline; text-underline-offset: .18em; }
 .timetable thead a:focus-visible { outline-color: var(--gold); }
 .timetable tbody tr[data-current="true"] > .timetable-time { background: var(--green-dark); color: var(--on-color); }
@@ -1695,7 +1696,11 @@ dialog::backdrop { background: #27150ca5; }
   .current-activities .workshop-art { width: 27px; height: 27px; }
   .directory-overview { grid-template-columns: 1fr; }
   .directory-overview .button { justify-self: start; }
-  .timetable .timetable-time { width: 100px; min-width: 100px; }
+  .timetable .timetable-time { width: 58px; min-width: 58px; padding: 6px 4px; text-align: center; }
+  .timetable-range { display: grid; justify-items: center; line-height: 1.1; }
+  .timetable-range-dash { display: none; }
+  .timetable-range-wave { display: block; font-size: .85em; }
+  .timetable-now-label { width: 100%; padding: 3px 2px; line-height: 1.15; white-space: normal; }
   .timeline-row { grid-template-columns: minmax(80px, max-content) minmax(0, 1fr) auto; gap: 8px; min-height: 58px; }
   .timeline-time, .slot-time { font-size: .875rem; }
   .timeline-content span, .timeline-tag { font-size: .775rem; }
