@@ -82,7 +82,10 @@
   const W = pair => words(...pair);
 
   function portraitSrc(id) { return imgRoot+id+".webp"+(id==="elementary" ? "?v=2" : ""); }
-  function figureSrc(id) { return imgRoot + "figure-" + id + ".webp"; }
+  function figureSrc(id) {
+    const version = id === "elementary" || id === "secondary" ? "?v=3" : "";
+    return imgRoot + "figure-" + id + ".webp" + version;
+  }
   function portrait(id) {
     return `<span class="guide-portrait portrait-${id}" aria-hidden="true"><img src="${portraitSrc(id)}" alt="" decoding="async"></span>`;
   }

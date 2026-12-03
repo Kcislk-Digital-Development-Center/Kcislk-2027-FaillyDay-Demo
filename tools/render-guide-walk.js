@@ -1,5 +1,5 @@
 import { CylinderGeometry, DirectionalLight, Group, HemisphereLight, OrthographicCamera, Scene, WebGLRenderer } from "three";
-import { createGuideModels } from "../assets/family-guides/guide-models.js?v=5";
+import { createGuideModels } from "../assets/family-guides/guide-models.js?v=7";
 import { posterInks as ink } from "../assets/family-guides/poster-inks.js";
 import { createEnsemblePose } from "./ensemble-poses.js";
 

@@ -35,7 +35,7 @@
     function markup() {
       const cast = hosts.map(id => {
         const principal = id === "elementary" || id === "secondary";
-        const src = principal ? art + "welcome-" + id + ".webp" : guides.figureSrc(id);
+        const src = principal ? art + "welcome-" + id + ".webp?v=3" : guides.figureSrc(id);
         const name = words(...guides.cast[id].name);
         return `<div class="arrival-host" data-host="${id}" aria-hidden="true">
           ${id === "green" ? `<p class="arrival-bubble" hidden>${words("來囉！一起進會場吧！", "Come on in, everyone!")}</p>` : ""}

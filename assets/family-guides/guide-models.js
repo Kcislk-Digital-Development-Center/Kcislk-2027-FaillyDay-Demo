@@ -2,7 +2,7 @@ import {
   BoxGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, LatheGeometry, MathUtils, Mesh, MeshStandardMaterial, QuadraticBezierCurve3, Shape, SphereGeometry, TubeGeometry, Vector2, Vector3
 } from "three";
 import { addPrincipalHair } from "./principal-hair.js?v=3";
-import { addElementaryFace } from "./elementary-face.js?v=4";
+import { addPrincipalFace } from "./principal-face.js?v=2";
 
 // 首頁和校園地圖共用同一套公仔幾何、衣著與隨身道具。
 export function createGuideModels() {
@@ -156,32 +156,7 @@ export function createGuideModels() {
     oval(leftArm,jacket,.87,1.78,.06,.31,.46,.28).rotation.z=.32;
     oval(leftArm,jacket,1.03,1.67,.33,.22,.22,.33).rotation.x=-.22;
     const keepsake = principalKeepsake(leftArm, elementary);
-    const lips = mouthAt(parent, elementary ? 2.67 : 2.77);
-    if (elementary) addElementaryFace(parent,skin,oval,lips,trackEye);
-    else {
-      oval(parent,skin,0,3.04,.07,1.03,1.045,.83);
-      for (const side of [-1,1]) {
-        oval(parent,skin,side*.98,3.02,.10,.18,.245,.165);
-        oval(parent,0xd59875,side*1.065,3.02,.21,.067,.126,.061);
-        stroke(parent,0x525050,[[side*.21,3.40,.865],[side*.40,3.50,.825],[side*.61,3.39,.735]],.043);
-      }
-      oval(parent,0xe1a57e,0,2.99,.892,.15,.19,.145);
-      for (const x of [-.4,.4]) {
-        if (trackEye) {
-          // 眼白與瞳孔都留在鏡框內，讓投影時也看得出視線方向。
-          const socket = new Group();
-          socket.position.set(x, 3.13, .855);
-          socket.rotation.y = Math.sign(x) * .30;
-          parent.add(socket);
-          oval(socket, cream, 0, 0, 0, .20, .15, .065);
-          const pupil = oval(socket, ink, 0, 0, .06, .087, .086, .035);
-          trackEye(pupil, .10, .055);
-        } else {
-          oval(parent,ink,x,3.13,.88,.11,.12,.055);
-        }
-      }
-      stroke(lips,ink,[[-.25,2.78,.89],[0,2.53,.92],[.28,2.79,.88]],.045);
-    }
+    addPrincipalFace(parent, elementary, trackEye, { oval, stroke, mouthAt, skin, ink, cream });
     addPrincipalHair(parent,elementary);
     if (elementary) {
       plate(parent,cream,[[-.36,2.12],[.35,2.12],[0,1.74]],.03,0,0,.43);

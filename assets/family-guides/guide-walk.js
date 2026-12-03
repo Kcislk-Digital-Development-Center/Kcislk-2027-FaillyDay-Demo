@@ -23,7 +23,7 @@
   const bar = 3.84; // 八拍共用同一個時鐘，換位後仍能踩在同一拍。
   const phraseSeconds=bar/2, signatureCycle=.48, signatureSeconds=8*signatureCycle;
   const favouriteSeconds=signatureSeconds+(favouriteSteps.length-1)*phraseSeconds;
-  const ensembleSrc=id=>"assets/family-guides/walk/"+id+"-ensemble.webp?v=2";
+  const ensembleSrc = id => "assets/family-guides/walk/" + id + "-ensemble.webp?v=" + (id === "elementary" ? 4 : 2);
   function danceAt(seconds) {
     const time=Math.max(0,seconds)%favouriteSeconds;
     const inProfile=time<signatureSeconds;
@@ -99,7 +99,7 @@
             if (!root.hidden && actor.activity) draw();
           };
           img.onerror=()=>{ if (kind==="partner") actor.partnerSettled=true; };
-          img.src=kind==="partner" ? ensembleSrc(id) : "assets/family-guides/walk/"+id+".webp";
+          img.src = kind === "partner" ? ensembleSrc(id) : "assets/family-guides/walk/" + id + ".webp" + (id === "elementary" ? "?v=3" : "");
         }
       }
     }

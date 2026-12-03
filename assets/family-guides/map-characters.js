@@ -3,7 +3,7 @@ import {
 } from "three";
 
 import { createStations } from "./map-stations.js?v=1";
-import { createGuideModels } from "./guide-models.js?v=2";
+import { createGuideModels } from "./guide-models.js?v=7";
 
 // 依校園圖的步道與空地配置路線。「終點」是角色站的位置，道具固定在一臂之外。
 const routines = [
