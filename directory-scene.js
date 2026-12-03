@@ -12,7 +12,7 @@ import { createCampusStudents } from "./assets/family-guides/campus-students.js?
 import { createMapChairman } from "./assets/family-guides/map-chairman.js?v=2";
 import { createMapOrca } from "./assets/family-guides/map-orca.js?v=1";
 import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=5";
-import { attachNameplate, bindCampusPlay, placeNameplate } from "./assets/family-guides/campus-play.js?v=10";
+import { attachNameplate, bindCampusPlay, placeNameplate } from "./assets/family-guides/campus-play.js?v=11";
 import { choosePropView } from "./assets/family-guides/prop-view.js?v=2";
 import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=7";
 import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=5";
