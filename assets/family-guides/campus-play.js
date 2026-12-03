@@ -200,10 +200,12 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,camera,words,
     if (!alreadyGreeted) {
       clear();
       focused = chairman;
+    }
+    if (!following) {
       frame(chairman.group.position, 22, 19,{chairmanView:true});
       following=true;
-      chairman.greetVisitor(camera, canAnimate());
     }
+    if (!alreadyGreeted) chairman.greetVisitor(camera, canAnimate());
     say(chairman.group, 6.65, name, alreadyGreeted
       ? ["新年快樂！紅包收好囉！","Happy New Year! Enjoy your red envelope!"]
       : ["這個紅包送給你，祝你新年快樂！","A red envelope for you. Happy New Year!"], "chairman");
@@ -283,6 +285,11 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,camera,words,
     }
   }
   function project(bounds,tools,obstacles) {
+    const face=position(chairman.group,4.85,bounds,0);
+    if(face) {
+      const unit=bounds.width*camera.zoom/(camera.right-camera.left);
+      obstacles.push({left:face.x-1.55*unit,right:face.x+1.55*unit,top:face.y-1.5*unit,bottom:face.y+1.5*unit});
+    }
     projectTargets(bounds,obstacles);
     let showingReply=false;
     for (const [person,reply] of replies) {
