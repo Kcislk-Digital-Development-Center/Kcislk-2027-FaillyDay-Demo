@@ -10,7 +10,7 @@ import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=
 import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=10";
 import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=1";
 import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=1";
-import { bindCampusPlay } from "./assets/family-guides/campus-play.js?v=1";
+import { bindCampusPlay } from "./assets/family-guides/campus-play.js?v=2";
 import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=4";
 import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=2";
 
@@ -182,6 +182,9 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   });
   pickTargets.push(...[...landmarks.values()].map(({model})=>model));
   const labelRay = new Vector3(), followTarget = new Vector3();
+  const sightRay = new Raycaster(undefined,undefined,.08,26);
+  const sightBlockers = [...landingSurfaces,...Array.from(landmarks.values(),entry=>entry.model),fairground];
+  let framedExchange=null;
   const picking = new Raycaster();
   const pointer = new Vector2();
   const listeners = new AbortController();
@@ -206,16 +209,39 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const tour=createVenueTour(view,{scene,camera,centers,landmarks,landingSurfaces,campusSize,characters,redraw:redrawCharacters,signal});
   const canAnimate=()=>festivalMotion.enabled;
   const play=bindCampusPlay(view,{population,toys,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,
-    frame(point,width,height) {
+    frame(point,width,height,exchange) {
       tour.dismiss();
       watchArrival=null;
       const target=point.clone().add(new Vector3(0,2.5,0));
-      const offset=perspective==="top" ? overheadOffset : new Vector3(16,54,91);
+      framedExchange=exchange || null;
+      const offset=perspective==="top" ? overheadOffset : exchange ? conversationView(exchange) : new Vector3(16,54,91);
       moveCamera(target,offset,framedZoom(width,height),canAnimate());
     }
   });
   const dragging=bindGuideDrag(view,{camera,characters,controls,pick,tour,onTalk,onPlace:placeGuide,onStand:standGuide,
     onLift() { motion=null;watchArrival=null;population.interrupt();play.clear(); }, redraw:redrawCharacters,signal});
+
+  function conversationView({student,guide}) {
+    const forward=student.root.position.clone().sub(guide.root.position).setY(0).normalize();
+    const side=new Vector3(forward.z,0,-forward.x);
+    const current=camera.position.clone().sub(controls.target).normalize();
+    const faces=[student.root.position.clone().add(new Vector3(0,3.25,0)),guide.root.position.clone().add(new Vector3(0,4.65,0))];
+    let best=null, bestScore=-Infinity;
+    // 只在這兩人碰面時挑一次鏡位，先讓兩人的臉錯開，再避開沿路的建築、攤位和陽傘。
+    for(const sign of [-1,1]) {
+      for(const height of [62,88]) {
+        const offset=side.clone().multiplyScalar(sign*84).addScaledVector(forward,25).setY(height);
+        const direction=offset.clone().normalize();
+        let score=direction.dot(current)-(height-62)*.012;
+        for(const face of faces) {
+          sightRay.set(face,direction);
+          if(sightRay.intersectObjects(sightBlockers,true).length) score-=3;
+        }
+        if(score>bestScore) {bestScore=score;best=offset;}
+      }
+    }
+    return best;
+  }
 
   function projectModel(label) {
     const point = labelRay.copy(label.anchor).project(camera);
@@ -325,9 +351,15 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
       population.update(animate ? delta : 0);
       toys.update(animate ? delta : 0,animate);
       if(delta>0 && !movingCamera && play.followPoint(followTarget)) {
-        const shift=followTarget.sub(controls.target).multiplyScalar(1-Math.exp(-delta*4));
-        if(shift.lengthSq()>.00001) {
-          controls.target.add(shift);camera.position.add(shift);controls.update();
+        const exchange=play.followExchange();
+        if(exchange && exchange!==framedExchange && perspective!=="top") {
+          framedExchange=exchange;
+          moveCamera(followTarget,conversationView(exchange),camera.zoom,true);
+        } else {
+          const shift=followTarget.sub(controls.target).multiplyScalar(1-Math.exp(-delta*4));
+          if(shift.lengthSq()>.00001) {
+            controls.target.add(shift);camera.position.add(shift);controls.update();
+          }
         }
       }
       renderer.render(scene,camera);

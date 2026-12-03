@@ -55,7 +55,7 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
     focused=population.students[index];
     const position=focused.root.position.clone();
     if(focused.exchange) position.lerp(focused.exchange.guide.root.position,.43);
-    frame(position,25,22);
+    frame(position,25,22,focused.exchange);
     status.textContent=words("找到一位康橋學生。","You found a KCIS student.");
     if(canAnimate()) following=true;
     else greetStudent(focused.id);
@@ -92,8 +92,8 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
   }
   function social(e) {
     const reply=e.age>=2.6;
-    return reply ? {root:e.guide.root,height:6.5,name:words(...cast[e.guide.id].name),lines:e.lines.reply,kind:e.guide.id}
-      : {root:e.student.root,height:4.55,name:studentName,lines:e.lines.call,kind:"student"};
+    return reply ? {root:e.guide.root,height:6.5,partner:e.student.root,partnerHeight:3.5,name:words(...cast[e.guide.id].name),lines:e.lines.reply,kind:e.guide.id}
+      : {root:e.student.root,height:4.55,partner:e.guide.root,partnerHeight:5.15,name:studentName,lines:e.lines.call,kind:"student"};
   }
   function project(bounds,obstacles) {
     let speech=manual, point=speech && position(speech.root,speech.height,bounds);
@@ -113,13 +113,25 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
     if(speaker.textContent!==speech.name) speaker.textContent=speech.name;
     cloud.dataset.speaker=speech.kind;cloud.hidden=false;
     const w=cloud.offsetWidth,h=cloud.offsetHeight;
-    const x=Math.min(Math.max(4,point.x-w*.5),bounds.width-w-4);
-    let top=point.y-h-9;
-    const blocked=y=>obstacles.some(b=>x<b.right && x+w>b.left && y<b.bottom && y+h>b.top);
-    // 頭頂空間不足時把氣泡移到下方，尾端仍指向正在說話的角色。
-    const below=top<4 || blocked(top);
-    if(below) top=point.y+12;
-    if(top+h>bounds.height-3 || blocked(top)) {cloud.hidden=true;return;}
+    const reserve=obstacles.slice();
+    if(speech.partner) {
+      const p=position(speech.partner,speech.partnerHeight,bounds);
+      if(p) {
+        const r=Math.max(11,bounds.width*camera.zoom/(camera.right-camera.left)*1.05);
+        reserve.push({left:p.x-r,right:p.x+r,top:p.y-r,bottom:p.y+r});
+      }
+    }
+    const clampLeft=value=>Math.max(4,Math.min(value,bounds.width-w-4));
+    const candidates=[point.x-w/2,point.x-w+14,point.x-14].map(clampLeft);
+    let x,top,below;
+    // 先在頭頂往左右讓位，避開另一位說話者的臉以及地圖工具列。
+    for(const flip of [false,true]) {
+      const y=flip ? point.y+12 : point.y-h-9;
+      if(y<3 || y+h>bounds.height-3) continue;
+      x=candidates.find(left=>!reserve.some(b=>left<b.right && left+w>b.left && y<b.bottom && y+h>b.top));
+      if(x!==undefined) {top=y;below=flip;break;}
+    }
+    if(top===undefined) {cloud.hidden=true;return;}
     cloud.dataset.below=String(below);
     cloud.style.setProperty("--tail",Math.round(Math.max(10,Math.min(w-12,point.x-x)))+"px");
     cloud.style.transform="translate("+Math.round(x)+"px,"+Math.round(top)+"px)";
@@ -129,5 +141,5 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
     if(!value) clear();
   }
   signal.addEventListener("abort",()=>{clear();bar.remove();cloud.remove();},{once:true});
-  return {project,setVisible,playToy,greetStudent,clear,followPoint,stopFollowing(){following=false;}};
+  return {project,setVisible,playToy,greetStudent,clear,followPoint,followExchange(){return following ? focused?.exchange : null;},stopFollowing(){following=false;}};
 }
