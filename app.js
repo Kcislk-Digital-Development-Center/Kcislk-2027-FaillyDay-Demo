@@ -10,14 +10,17 @@
   let homeStage = null;
   const { zones: directory, mapRegions: sourceRegions } = window.FamilyDayDirectory;
   const guideWalkRoot = document.getElementById("guide-walk");
+  const oldFooter = document.querySelector(".site-footer");
+  const hasGuideLayout = guideWalkRoot && window.FamilyDayGuideWalk?.danceAt && !oldFooter;
   // 分享網址可能暫存舊 HTML。保留語言與所在頁面，最多重新載入一次。
-  if (!guideWalkRoot || !window.FamilyDayGuideWalk || !sourceRegions[0]?.[4]?.narrowLabel) {
+  if (!hasGuideLayout || !sourceRegions[0]?.[4]?.narrowLabel) {
     const url = new URL(location.href);
-    if (url.searchParams.get("layout") !== "site-plan-1") {
-      url.searchParams.set("layout", "site-plan-1");
+    if (url.searchParams.get("layout") !== "guide-ensemble-1") {
+      url.searchParams.set("layout", "guide-ensemble-1");
       location.replace(url.href);
       return;
     }
+    oldFooter?.remove();
   }
   const mapRegions = sourceRegions.map(region => {
     if (region[4]) return region;
@@ -142,7 +145,6 @@
     for (const button of languagePicker.querySelectorAll("[data-language]")) {
       button.setAttribute("aria-pressed", String(button.dataset.language === locale.language));
     }
-    document.querySelector(".footer-row span").textContent = t(diningHost.shortcuts ? "2027 林口康橋家庭日 · Demo" : "2027 林口康橋家庭日");
   }
 
   const workshopCategoryIcons = new Map(Object.entries({

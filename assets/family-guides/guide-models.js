@@ -147,9 +147,11 @@ export function createGuideModels() {
     parent.add(rightArm);
     oval(rightArm,jacket,-.88,1.73,.06,.29,.54,.26).rotation.z=-.29;
     oval(rightArm,skin,-1.02,1.34,.135,.18,.20,.16);
-    oval(parent,jacket,.87,1.78,.06,.31,.46,.28).rotation.z=.32;
-    oval(parent,jacket,1.03,1.67,.33,.22,.22,.33).rotation.x=-.22;
-    const keepsake = principalKeepsake(parent, elementary);
+    const leftArm = new Group();
+    parent.add(leftArm);
+    oval(leftArm,jacket,.87,1.78,.06,.31,.46,.28).rotation.z=.32;
+    oval(leftArm,jacket,1.03,1.67,.33,.22,.22,.33).rotation.x=-.22;
+    const keepsake = principalKeepsake(leftArm, elementary);
     const lips = mouthAt(parent, elementary ? 2.67 : 2.77);
     if (elementary) addElementaryFace(parent,skin,oval,lips,trackEye);
     else {
@@ -195,7 +197,7 @@ export function createGuideModels() {
       plate(parent,cream,[[-.4,2.13],[.4,2.13],[0,1.37]],.04,0,0,.45);
       plate(parent,0x417e8c,[[-.12,2.06],[.12,2.06],[.13,1.57],[0,1.38],[-.12,1.57]],.045,0,0,.53);
     }
-    return { legs, rightArm, keepsake, skirt };
+    return { legs, rightArm, leftArm, keepsake, skirt };
   }
 
   function addFigure(parent, id, trackEye) {

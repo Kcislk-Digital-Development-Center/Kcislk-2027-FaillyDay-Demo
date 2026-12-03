@@ -1,10 +1,10 @@
 import { CylinderGeometry, DirectionalLight, Group, HemisphereLight, OrthographicCamera, Scene, WebGLRenderer } from "three";
-import { createGuideModels } from "../assets/family-guides/guide-models.js?v=3";
+import { createGuideModels } from "../assets/family-guides/guide-models.js?v=4";
 import { posterInks as ink } from "../assets/family-guides/poster-inks.js";
+import { createEnsemblePose } from "./ensemble-poses.js";
 
-// 於活動網站載入此模組後呼叫 renderWalkSheet(id)，將回傳的 WebP 存入 assets/family-guides/walk/。
+// renderWalkSheet(id) 輸出獨舞圖集。傳入 true 則輸出同角色的 -ensemble.webp 互動圖集。
 // 執行時網頁只播放透明圖集，開啟時間表或地圖都不必再建立 WebGL 畫布。
-const tile = 144;
 const tau = 2 * Math.PI;
 const teal = 0x205d63, paper = 0xfff1cc, dark = 0x433933;
 
@@ -128,8 +128,10 @@ function pose(action, fraction, figure) {
   } else props.weight.position.set(-1.02,1.34,.31);
 }
 
-export async function renderWalkSheet(id) {
-  const { clips,frames }=window.FamilyDayGuideWalk;
+export async function renderWalkSheet(id, ensemble=false) {
+  const { clips,frames,partnerClips,partnerRows,passGrip }=window.FamilyDayGuideWalk;
+  const actions=ensemble ? partnerClips : clips.map((clip,row)=>({name:clip.name,frames,row}));
+  const tile=ensemble ? 128 : 144;
   const renderer=new WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});
   renderer.setSize(tile*1.5,tile*1.5,false);
   renderer.setClearColor(0,0);
@@ -142,23 +144,30 @@ export async function renderWalkSheet(id) {
   const rig=model.addFigure(body,id,(pupil,travelX,travelY,depthAt) => {
     eyes.push({pupil,rest:pupil.position.clone(),travelX,travelY,depthAt});
   });
-  let shoulder;
-  if (rig) {
-    shoulder=group(body,-.83,2.03,.04);
-    shoulder.add(rig.rightArm);
-    rig.rightArm.position.copy(shoulder.position).multiplyScalar(-1);
+  let animate;
+  if (ensemble) {
+    animate=createEnsemblePose(model,body,rig,id,eyes,passGrip);
+  } else {
+    let shoulder;
+    if (rig) {
+      shoulder=group(body,-.83,2.03,.04);
+      shoulder.add(rig.rightArm);
+      rig.rightArm.position.copy(shoulder.position).multiplyScalar(-1);
+    }
+    const figure={body,rig,shoulder,eyes,mouth:body.getObjectByName("guide-mouth"),mascot:!rig,props:makeProps(scene,model,body,rig)};
+    animate=(action,fraction)=>pose(action,fraction,figure);
   }
-  const figure={body,rig,shoulder,eyes,mouth:body.getObjectByName("guide-mouth"),mascot:!rig,props:makeProps(scene,model,body,rig)};
   const sheet=document.createElement("canvas");
-  sheet.width=tile*frames; sheet.height=tile*clips.length;
+  sheet.width=tile*frames; sheet.height=tile*(ensemble ? partnerRows : clips.length);
   const context=sheet.getContext("2d");
   context.imageSmoothingQuality="high";
   try {
-    clips.forEach(({name},row) => {
-      for (let frame=0;frame<frames;frame++) {
-        pose(name,frame/frames,figure);
+    actions.forEach(({name,frames:count,row:start}) => {
+      for (let frame=0;frame<count;frame++) {
+        animate(name,frame/count);
         renderer.render(scene,camera);
-        context.drawImage(renderer.domElement,frame*tile,row*tile,tile,tile);
+        const row=start+Math.floor(frame/frames);
+        context.drawImage(renderer.domElement,(frame%frames)*tile,row*tile,tile,tile);
       }
     });
     return await new Promise(resolve=>sheet.toBlob(resolve,"image/webp",.86));

@@ -7,10 +7,45 @@
     { name: "dance", seconds: 1.08 }, { name: "exercise", seconds: 1.42 },
     { name: "read", seconds: 2.20 }, { name: "flowers", seconds: 2.05 }, { name: "sing", seconds: 1.30 }
   ];
-  const ids = ["green","elementary","secondary","aqua"];
-  const clamp = x => Math.max(0,Math.min(1,x));
+  const ids = ["green", "elementary", "secondary", "aqua"];
+  const favouriteSteps = ["heel-pump", "wide-bounce", "v-hop", "cross-knee"];
+  const partnerClips = [
+    ...["step-clap","kick-step","duet","pass"].map(name=>({name,frames:48})),
+    ...favouriteSteps.map(name=>({name,frames:16}))
+  ];
+  let partnerRows=0;
+  for (const clip of partnerClips) {
+    clip.row=partnerRows;
+    partnerRows+=clip.frames/frames;
+  }
+  const partnerByName=new Map(partnerClips.map(clip=>[clip.name,clip]));
+  const bar = 3.84; // 八拍共用同一個時鐘，換位後仍能踩在同一拍。
+  const phraseSeconds=bar/2, favouriteSeconds=favouriteSteps.length*phraseSeconds;
+  function danceAt(seconds) {
+    const phrase=Math.floor(seconds/phraseSeconds)%favouriteSteps.length;
+    const name=favouriteSteps[phrase], clip=partnerByName.get(name);
+    const phase=((seconds%phraseSeconds)*(name==="cross-knee" ? 2 : 3)/phraseSeconds)%1;
+    return {name,phase,frame:Math.floor(phase*clip.frames),row:clip.row};
+  }
+  const passSeconds = 3.0;
+  const sceneLengths={medley:favouriteSeconds+bar,duet:bar*2,pass:passSeconds*2};
+  const release = .14, caught = .42;
+  const clamp = x => Math.max(0, Math.min(1, x));
   const smooth = x => x*x*(3-2*x);
-  const mark = slot => (slot+.5+(Math.random()-.5)*.28)/ids.length;
+  const mix = (a,b,t) => a+(b-a)*t;
+  const mark = slot => (slot+.5+(Math.random()-.5)*.19)/ids.length;
+
+  // 同一份握點軌跡也供 3D 出圖使用。座標相對於朝右角色的圖格，鏡射後仍對得上掌心。
+  const gripKeys = [[0,0,0],[.065,-.055,.065],[release,.10,-.12],[.21,.115,-.14],
+    [.34,.01,.015],[.50,-.025,.035],[.70,-.018,.03],[.84,.073,-.064],
+    [.5+caught,.088,-.088],[.98,.015,.012],[1,0,0]];
+  function passGrip(phase, mascot) {
+    const t = (phase+1)%1;
+    const end = gripKeys.findIndex(key => key[0]>t);
+    const [a,x1,y1] = gripKeys[end-1], [b,x2,y2] = gripKeys[end];
+    const u = smooth((t-a)/(b-a));
+    return { x:(mascot ? .756 : .67)+mix(x1,x2,u), y:.645+mix(y1,y2,u) };
+  }
   function shuffle(items) {
     const copy = [...items];
     for (let i=copy.length-1;i>0;i--) {
@@ -25,93 +60,190 @@
     const nav=document.querySelector(".primary-nav");
     toggle.innerHTML=icon("pause")+icon("play");
     const actors=[];
+    const ball=document.createElement("i");
+    ball.className="walk-ball";
+    ball.hidden=true;
+    track.append(ball);
     let page="", home=null, observer=null, homeInView=false, navHeight=0, away=false;
-    let raf=0, last=0, clock=0, arrival=0, beatTime=0, beatLength=0, round=0;
-    let trackWidth=0, size=0, stillBag=[], freshEntrance=true;
+    let raf=0, last=0, clock=0, arrival=0, beatTime=0, beatLength=0;
+    let trackWidth=0, trackHeight=0, size=0, ballSize=0, freshEntrance=true;
+    let routine="", socialBag=shuffle(["duet","pass"]), stillBag=[], pair=[], seenFavouriteSet=false;
+    let danceEnding=Math.random()<.5 ? "step-clap" : "kick-step";
 
     function buildCast() {
       for (const id of ids) {
-        const node=document.createElement("div");
+        const node=document.createElement("div"), shadow=document.createElement("i");
+        const sprite=document.createElement("span"), portrait=new Image();
         node.className="walk-actor";
         node.dataset.walkGuide=id;
-        const shadow=document.createElement("i"), sprite=document.createElement("span"), image=new Image();
         shadow.className="walk-shadow";
         sprite.className="walk-sprite";
-        sprite.style.backgroundSize=frames*100+"% "+clips.length*100+"%";
-        image.src=guides.figureSrc(id);
-        image.alt="";
-        sprite.append(image);
+        portrait.src=guides.figureSrc(id);
+        portrait.alt="";
+        sprite.append(portrait);
         node.append(shadow,sprite);
         track.append(node);
-        const atlas=new Image();
-        atlas.onload=()=>{
-          sprite.style.backgroundImage='url("'+atlas.src+'")';
-          image.hidden=true;
-        };
-        atlas.src="assets/family-guides/walk/"+id+".webp";
-        actors.push({node,sprite,clip:-1,frame:-1});
+        const actor={ node,sprite,portrait,atlas:{}, frameKey:"", mascot:id==="green" || id==="aqua" };
+        actors.push(actor);
+        for (const [kind,suffix] of [["solo",""],["partner","-ensemble"]]) {
+          const img=new Image();
+          img.onload=()=>{
+            actor.atlas[kind]=img.src;
+            if (!root.hidden && actor.activity) draw();
+          };
+          img.src="assets/family-guides/walk/"+id+suffix+".webp";
+        }
       }
     }
+
     function enterTrack() {
       const slots=shuffle([0,1,2,3]);
       actors.forEach((actor,index)=>{
         actor.slot=slots[index];
-        actor.to=mark(actor.slot);
+        actor.mark=actor.position=mark(actor.slot);
       });
-      round=0;
+      routine="";
       nextBeat();
     }
 
+    function nextSocial() {
+      if (!seenFavouriteSet) return "medley";
+      if (!socialBag.length) socialBag=shuffle(["medley","duet","pass"]);
+      return socialBag.pop();
+    }
+
     function nextStill(previous, used) {
-      // 輪流從洗過的牌堆抽動作，短短幾輪就有機會看到所有道具。
-      let index=stillBag.findIndex(clip=>clip!==previous && !used.has(clip));
-      if (index<0) {
-        stillBag.push(...shuffle([2,3,4,5,6]));
-        index=stillBag.findIndex(clip=>clip!==previous && !used.has(clip));
-      }
-      return stillBag.splice(index,1)[0];
+      const available=clip=>clip!==previous && !used.has(clip);
+      if (!stillBag.some(available)) stillBag.push(...shuffle(["dance","exercise","read","flowers","sing"]));
+      return stillBag.splice(stillBag.findIndex(available),1)[0];
     }
 
     function nextBeat() {
-      const order=shuffle(actors), travel=round%2===0, used=new Set();
-      if (travel) [order[0].slot,order[1].slot]=[order[1].slot,order[0].slot];
+      const bySlot=[...actors].sort((a,b)=>a.slot-b.slot);
+      routine=(!routine || routine==="roam") ? nextSocial() : "roam";
+      root.dataset.routine=routine;
+      const roaming=routine==="roam";
+      const dancing=routine==="medley";
+      if (dancing) danceEnding=danceEnding==="kick-step" ? "step-clap" : "kick-step";
+      pair=roaming || dancing ? [] : bySlot.slice(1,3);
+      const movers=roaming ? [bySlot[Math.random()<.5 ? 0 : 3],bySlot[Math.random()<.5 ? 1 : 2]] : [];
+      if (roaming) [movers[0].slot,movers[1].slot]=[movers[1].slot,movers[0].slot];
       beatTime=0;
-      beatLength=4.5+Math.random()*1.6;
-      for (const [i,actor] of order.entries()) {
-        actor.from=actor.to;
-        const moving=travel && i<2;
-        actor.to=moving ? mark(actor.slot) : actor.from;
-        actor.clip=moving ? i : nextStill(actor.clip,used);
-        used.add(actor.clip);
-        actor.back=moving && i===1;
-        actor.delay=Math.random()*.46;
+      beatLength=roaming ? 3.25+Math.random()*.4 : .64+sceneLengths[routine];
+      const used=new Set();
+      for (const actor of actors) {
+        actor.from=actor.position;
+        actor.mark=mark(actor.slot);
+        actor.role=pair.indexOf(actor);
+        const move=movers.indexOf(actor);
+        if (dancing) actor.activity=favouriteSteps[0];
+        else if (actor.role!==-1) actor.activity=routine;
+        else if (move!==-1) actor.activity=move===0 ? "run" : "hop";
+        else actor.activity=nextStill(actor.activity,used);
+        used.add(actor.activity);
+        actor.back=move===1;
+        actor.delay=Math.random()*.26;
         actor.phase=Math.random();
-        actor.rate=.90+Math.random()*.20;
-        actor.frame=-1;
-        actor.node.dataset.activity=clips[actor.clip].name;
-        actor.sprite.style.transform=moving && actor.to<actor.from ? "scaleX(-1)" : "";
+        actor.rate=.92+Math.random()*.16;
+        actor.mirrored=dancing ? actor.slot%2===1 : actor.role===1 || move!==-1 && actor.mark<actor.from;
+        actor.sprite.style.transform=actor.mirrored ? "scaleX(-1)" : "";
+        actor.node.dataset.activity=actor.activity;
+        actor.node.style.zIndex=actor.back ? "0" : move===0 ? "2" : "1";
       }
-      round++;
+      ball.hidden=routine!=="pass";
+    }
+
+    function targetPosition(actor) {
+      if (!pair.length) return actor.mark;
+      if (actor.role<0) return actor.slot===0 ? .01 : .99;
+      const spread=Math.min(.255, size*1.08/Math.max(1,trackWidth-size));
+      return actor.role===0 ? .5-spread : .5+spread;
+    }
+
+    function partnerPhase(actor,time,step) {
+      if (routine==="pass") return (time/passSeconds + actor.role*.5)%1;
+      if (routine==="duet") {
+        // 前八拍輪唱，後八拍一起舉起麥克風唱副歌。
+        if (time<bar) return (time/bar+actor.role*.5)%1;
+        return .035+((time-bar)%(bar/2))/(bar/2)*.395;
+      }
+      return step ? step.phase : ((time-favouriteSeconds)/bar)%1;
+    }
+
+    function paint(actor,time,step) {
+      const clip=partnerByName.get(actor.activity);
+      const partnered=clip && actor.atlas.partner;
+      const atlas=partnered ? actor.atlas.partner : actor.atlas.solo;
+      if (!atlas) return;
+      const fallback=actor.activity==="duet" ? "sing" : "dance";
+      const name=clip ? fallback : actor.activity;
+      const index=clips.findIndex(solo=>solo.name===name);
+      const count=partnered ? clip.frames : frames;
+      const rows=partnered ? partnerRows : clips.length;
+      const phase=clip ? partnerPhase(actor,time,step) : clock*actor.rate/clips[index].seconds+actor.phase;
+      const frame=Math.floor((phase%1)*count);
+      const row=(partnered ? clip.row : index)+Math.floor(frame/frames);
+      const key=row*frames+frame%frames;
+      if (actor.sheet!==atlas) {
+        actor.sheet=atlas;
+        actor.frameKey=-1;
+        actor.sprite.style.backgroundImage='url("'+atlas+'")';
+        actor.sprite.style.backgroundSize=(frames*100)+"% "+(rows*100)+"%";
+        actor.portrait.hidden=true;
+      }
+      if (actor.frameKey!==key) {
+        actor.sprite.style.backgroundPosition=(100*(frame%frames)/(frames-1))+"% "+(100*row/(rows-1))+"%";
+        actor.frameKey=key;
+      }
+    }
+
+    function hand(actor,phase) {
+      const grip=passGrip(phase,actor.mascot);
+      return { x:actor.x+size*(actor.mirrored ? 1-grip.x : grip.x),
+        y:trackHeight-size-1+actor.y+size*grip.y };
+    }
+
+    function drawPass(time) {
+      const cycle=(time/passSeconds)%1;
+      const turn=cycle<.5 ? 0 : 1;
+      const local=cycle-turn*.5;
+      const sender=pair[turn], receiver=pair[1-turn];
+      let point;
+      if (local<release) point=hand(sender,local);
+      else if (local>=caught) point=hand(receiver,.5+local);
+      else {
+        const from=hand(sender,release), to=hand(receiver,.5+caught);
+        const u=(local-release)/(caught-release);
+        const arc=Math.max(0,Math.min(size*.64,Math.abs(to.x-from.x)*.52,Math.min(from.y,to.y)-ballSize*.58));
+        point={x:mix(from.x,to.x,u),y:mix(from.y,to.y,u)-4*u*(1-u)*arc};
+      }
+      ball.style.transform="translate3d("+(point.x-ballSize/2).toFixed(2)+"px,"+(point.y-ballSize/2).toFixed(2)+"px,0) rotate("+(cycle*720).toFixed(1)+"deg)";
+      ball.style.opacity=String(Math.min(sender.opacity,receiver.opacity));
     }
 
     function draw() {
+      if (!actors.length || !routine) return;
+      const time=Math.max(0,beatTime-.64);
+      const roaming=routine==="roam";
+      const step=routine==="medley" && time<favouriteSeconds ? danceAt(time) : null;
+      const dance=routine==="medley" ? step?.name || danceEnding : null;
+      if (dance===danceEnding) seenFavouriteSet=true;
       for (const actor of actors) {
-        const progress=clamp((beatTime-actor.delay)/(beatLength-.8));
-        const stride=smooth(progress);
-        const x=(actor.from+(actor.to-actor.from)*stride)*(trackWidth-size);
-        const far=actor.back ? Math.sin(progress*Math.PI) : 0;
-        const enter=clamp((arrival-actor.delay)/.36);
-        const y=(1-smooth(enter))*.35*size-far*size*.15;
-        actor.node.style.transform="translate3d("+x.toFixed(1)+"px,"+y.toFixed(1)+"px,0) scale("+(1-.20*far).toFixed(3)+")";
-        actor.node.style.opacity=String(enter);
-        actor.node.style.zIndex=actor.back ? "0" : actor.clip===0 ? "2" : "1";
-        const phase=clock*actor.rate/clips[actor.clip].seconds+actor.phase;
-        const frame=Math.floor((phase%1)*frames);
-        if (frame!==actor.frame) {
-          actor.sprite.style.backgroundPosition=(100*frame/(frames-1))+"% "+(100*actor.clip/(clips.length-1))+"%";
-          actor.frame=frame;
+        if (dance && actor.activity!==dance) {
+          actor.activity=dance;
+          actor.node.dataset.activity=dance;
         }
+        const progress=clamp((beatTime-(roaming ? actor.delay : 0))/(roaming ? beatLength-.45 : .64));
+        actor.position=mix(actor.from,targetPosition(actor),smooth(progress));
+        const far=actor.back ? Math.sin(progress*Math.PI) : 0;
+        actor.opacity=clamp((arrival-actor.delay)/.35);
+        actor.x=actor.position*(trackWidth-size);
+        actor.y=(1-smooth(actor.opacity))*.33*size-far*size*.13;
+        actor.node.style.transform="translate3d("+actor.x.toFixed(1)+"px,"+actor.y.toFixed(1)+"px,0) scale("+(1-.18*far).toFixed(3)+")";
+        actor.node.style.opacity=String(actor.opacity);
+        paint(actor,time,step);
       }
+      if (routine==="pass") drawPass(time);
     }
 
     function tick(now) {
@@ -128,7 +260,10 @@
 
     function measure() {
       trackWidth=track.clientWidth;
-      size=Math.min(track.clientHeight,trackWidth/4+8);
+      trackHeight=track.clientHeight;
+      size=Math.min(trackHeight,trackWidth/4+7);
+      ballSize=Math.max(11, size*.195);
+      track.style.setProperty("--walk-ball-size",ballSize+"px");
       track.style.setProperty("--walk-figure",size+"px");
     }
     function sync() {
@@ -204,5 +339,5 @@
     };
   }
 
-  window.FamilyDayGuideWalk={ create,clips,frames };
+  window.FamilyDayGuideWalk={ create,clips,frames,partnerClips,partnerRows,passGrip,danceAt,favouriteSeconds };
 })();

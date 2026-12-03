@@ -169,8 +169,6 @@ svg { width: 20px; height: 20px; flex-shrink: 0; vertical-align: middle; }
 .language-picker button:hover { background: var(--primary-soft); }
 .language-picker button[aria-pressed="true"] { background: var(--primary); color: var(--on-color); }
 .account-button { white-space: nowrap; }
-.site-footer { border-top: 1px solid var(--line); }
-.footer-row { min-height: 68px; display: flex; align-items: center; color: var(--muted); font-size: .875rem; }
 
 .button {
   display: inline-flex;
