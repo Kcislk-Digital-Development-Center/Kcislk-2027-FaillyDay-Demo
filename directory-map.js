@@ -3,7 +3,7 @@
 
   const { t } = window.FamilyDayI18n;
 
-  function create(section, regions, { mode, areaId, arrivalFocus, festivalMotion, onSelect, onTalk, onModeChange }) {
+  function create(section, regions, { mode, areaId, arrivalFocus, festivalMotion, onSelect, onTalk, onIntroduce, onModeChange }) {
     const stage = section.querySelector(".directory-map-stage");
     const imageView = section.querySelector(".directory-map-view");
     const modelView = section.querySelector(".directory-map-model");
@@ -14,7 +14,7 @@
     const imageHint = section.querySelector("[data-image-hint]");
     const modelHint = section.querySelector("[data-model-hint]");
     const planHint = section.querySelector("[data-plan-hint]");
-    const detailLink = section.querySelector("[data-map-details]");
+    const extras = section.querySelector(".map-extras");
     const board = section.querySelector(".directory-map-figure");
     const panel = section.querySelector(".directory-map-canvas");
     const expandButton = section.querySelector("[data-map-expand]");
@@ -56,6 +56,24 @@
     let modelState = "idle";
 
     venueJump.addEventListener("change",()=>onSelect(venueJump.value),{signal});
+
+    function closeExtras(restoreFocus) {
+      if (!extras.open) return;
+      extras.open = false;
+      if (restoreFocus) extras.querySelector("summary").focus({preventScroll:true});
+    }
+    document.addEventListener("pointerdown", event => {
+      if (!extras.contains(event.target)) closeExtras(false);
+    }, {signal});
+    extras.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || !extras.open) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeExtras(true);
+    }, {signal});
+    extras.addEventListener("click", event => {
+      if (event.target.closest("button")) closeExtras(true);
+    }, {signal});
 
     function updateExpandButton(open) {
       const {words} = window.FamilyDayGuides;
@@ -170,10 +188,10 @@
       modelState = "loading";
       updateView();
       try {
-        const { createDirectoryScene } = await import("./directory-scene.js?v=20");
+        const { createDirectoryScene } = await import("./directory-scene.js?v=22");
         if (signal.aborted) return;
         model = createDirectoryScene(modelView, centers, {
-          imageFrameWidth, festivalMotion, onSelect, onTalk, onZoomChange: setZoomControls,
+          imageFrameWidth, festivalMotion, onSelect, onTalk, onIntroduce, onZoomChange: setZoomControls,
           onEffectsChange: updateEffectsButton, onUnavailable: showImageFallback
         });
         if (!model) {
@@ -220,11 +238,10 @@
       renderCamera();
     }
 
-    function setArea(id, refocus = false) {
-      if (!refocus && selectedArea === id) return;
+    function setArea(id, { force = false, focus = true } = {}) {
+      if (!force && selectedArea === id) return;
       selectedArea = id;
       venueJump.value=id;
-      detailLink.hidden = !id;
       for (const area of areas) {
         const active = area.dataset.mapArea === id;
         if (area.tagName === "BUTTON") area.setAttribute("aria-pressed", String(active));
@@ -232,8 +249,8 @@
         else area.removeAttribute("aria-current");
       }
       for (const [areaId, leader] of leaders) leader.dataset.active = String(areaId === id);
-      focusImage();
-      model?.setArea(id);
+      if (focus) focusImage();
+      model?.setArea(id, true, focus);
     }
 
     function gesture() {
@@ -310,12 +327,6 @@
       const view = event.target.closest("[data-map-view]");
       const control = event.target.closest("[data-map-control]");
       if (area) {
-        if (area.tagName === "A") {
-          if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          const bounds = stage.getBoundingClientRect();
-          if (bounds.top < 0 || bounds.bottom > window.innerHeight) stage.scrollIntoView({ block: "nearest" });
-        }
         if (imageView.contains(area) && event.detail && performance.now() < ignoreClickUntil) return;
         onSelect(area.dataset.mapArea);
       } else if (view) {
@@ -323,8 +334,6 @@
         onModeChange(section.dataset.mapMode);
       } else if (effectsButton.contains(event.target)) {
         festivalMotion.toggle();
-      } else if (detailLink.contains(event.target) || event.target.closest("[data-tour-details]")) {
-        if (expanded.open) closeExpanded();
       } else if (control?.dataset.mapControl === "reset") {
         model?.fitOverview();
         onSelect("");
@@ -367,6 +376,7 @@
     }
     return {
       setArea,
+      areaForGuide(id) { return (!modelView.hidden && model?.areaForGuide(id)) || selectedArea; },
       setTalking(id) {model?.setTalking(id);},
       activityName(id) {return !modelView.hidden && model ? model.activityName(id) : "";},
       watchGuide(id) {focusGuide(scene => scene.watchGuide(id));},

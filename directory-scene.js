@@ -8,12 +8,12 @@ import { campusSize, createCampus } from "./directory-campus.js?v=8";
 import { createFestivalDecorations } from "./directory-festival.js?v=6";
 import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=4";
 import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=11";
-import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=2";
+import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=3";
 import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=5";
-import { bindCampusPlay } from "./assets/family-guides/campus-play.js?v=6";
+import { attachNameplate, bindCampusPlay, placeNameplate } from "./assets/family-guides/campus-play.js?v=8";
 import { choosePropView } from "./assets/family-guides/prop-view.js?v=2";
-import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=5";
-import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=3";
+import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=6";
+import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=4";
 
 const { t } = window.FamilyDayI18n;
 
@@ -109,7 +109,7 @@ function chooseLabelBox(model, label, bounds, occupied) {
   return nearest;
 }
 
-export function createDirectoryScene(view, centers, { imageFrameWidth, festivalMotion, onSelect, onTalk, onZoomChange, onEffectsChange, onUnavailable }) {
+export function createDirectoryScene(view, centers, { imageFrameWidth, festivalMotion, onSelect, onTalk, onIntroduce, onZoomChange, onEffectsChange, onUnavailable }) {
   const canvas = view.querySelector("canvas");
   const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, powerPreference: "low-power" });
   if (!gl) return null;
@@ -130,7 +130,6 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const toys = createCampusToys(campusSize);
   const population = createCampusStudents(campusSize,characters.actors,toys);
   const fairground = createCampusDetails(campusSize);
-  const guideLayer = view.querySelector(".directory-model-labels");
   const { cast, words } = window.FamilyDayGuides;
   const section = view.closest(".directory-map");
   for (const actor of characters.actors) {
@@ -139,14 +138,15 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     const button = document.createElement("button");
     const name = words(...cast[actor.id].name);
     button.type = "button";
-    button.className = "guide-beacon";
+    button.className = "guide-beacon map-nameplate";
+    button.textContent = name;
     button.dataset.action = "guide-map";
     button.dataset.guide = actor.id;
     button.setAttribute("aria-label", words("和" + name + "聊聊", "Talk to " + name));
     button.setAttribute("aria-haspopup", "dialog");
     button.title = name;
     button.hidden = true;
-    guideLayer.append(button);
+    actor.stem = attachNameplate(view, button);
     actor.button = button;
   }
   const pickTargets = characters.actors.flatMap(actor => [actor.root,actor.duty.station.group]);
@@ -188,12 +188,12 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const labelRay = new Vector3(), followTarget = new Vector3();
   const sightRay = new Raycaster(undefined,undefined,.08,26);
   const sightBlockers = [...landingSurfaces,...Array.from(landmarks.values(),entry=>entry.model),fairground];
+  let sightBounds;
   const propObstacles = [
     ...sightBlockers, ...decorations.group.children.filter(node => node.isGroup),
     ...Object.values(toys.sites), ...Array.from(characters.duties.values(), duty => duty.station.group),
     ...characters.actors.map(actor => actor.body), ...peopleColliders
   ];
-  let framedExchange=null;
   const picking = new Raycaster();
   const pointer = new Vector2();
   const listeners = new AbortController();
@@ -201,6 +201,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const activePointers = new Set();
   const bounds = {width:0,height:0};
   let toolbarBoxes = [];
+  let venueLabelBoxes = [];
   let press = null;
   let selected = "";
   let perspective = "depth";
@@ -215,17 +216,16 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   let decorationTime = 0;
   let lastDecorationFrame = null;
 
-  const tour=createVenueTour(view,{scene,camera,centers,landmarks,landingSurfaces,roofs,campusSize,characters,redraw:redrawCharacters,signal});
+  const tour=createVenueTour({scene,centers,landmarks,landingSurfaces,roofs,campusSize,redraw:redrawCharacters});
   const canAnimate=()=>festivalMotion.enabled;
   const play=bindCampusPlay(view,{population,toys,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,
-    frame(point,width,height,{ prop, exchange, helper } = {}) {
-      tour.dismiss();
+    frame(point,width,height,{ prop, helper } = {}) {
+      characters.endIntro();
       watchArrival=null;
       const target=point.clone().add(new Vector3(0,2.5,0));
-      framedExchange=exchange || null;
       let offset = overheadOffset;
       if (perspective !== "top") {
-        offset = exchange ? conversationView(exchange) : new Vector3(16,54,91);
+        offset = new Vector3(16,54,91);
         if (helper) {
           // 從操作者的側前方看，手上的動作與桌面都能入鏡。
           const front=prop.position.clone().sub(helper.path.getPointAt(0)).setY(0).normalize();
@@ -239,26 +239,13 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const dragging=bindGuideDrag(view,{camera,characters,controls,pick,tour,onTalk,onPlace:placeGuide,onStand:standGuide,
     onLift() { motion=null;watchArrival=null;population.interrupt();play.clear(); }, redraw:redrawCharacters,signal});
 
-  function conversationView({student,guide}) {
-    const forward=student.root.position.clone().sub(guide.root.position).setY(0).normalize();
-    const side=new Vector3(forward.z,0,-forward.x);
-    const current=camera.position.clone().sub(controls.target).normalize();
-    const faces=[student.root.position.clone().add(new Vector3(0,3.25,0)),guide.root.position.clone().add(new Vector3(0,4.65,0))];
-    let best=null, bestScore=-Infinity;
-    // 只在這兩人碰面時挑一次鏡位，先讓兩人的臉錯開，再避開沿路的建築、攤位和陽傘。
-    for(const sign of [-1,1]) {
-      for(const height of [62,88]) {
-        const offset=side.clone().multiplyScalar(sign*84).addScaledVector(forward,25).setY(height);
-        const direction=offset.clone().normalize();
-        let score=direction.dot(current)-(height-62)*.012;
-        for(const face of faces) {
-          sightRay.set(face,direction);
-          if(sightRay.intersectObjects(sightBlockers,true).length) score-=3;
-        }
-        if(score>bestScore) {bestScore=score;best=offset;}
-      }
-    }
-    return best;
+  function studentVisible(student) {
+    sightBounds ??= [...landingSurfaces,...Array.from(landmarks.values(),entry=>entry.model),...fairground.children,
+      ...Object.values(toys.sites)].map(root=>({root,box:new Box3().setFromObject(root)}));
+    sightRay.ray.origin.copy(student.root.position);
+    sightRay.ray.origin.y+=student.headHeight*.78;
+    camera.getWorldDirection(sightRay.ray.direction).negate();
+    return !sightBounds.some(({root,box})=>sightRay.ray.intersectsBox(box) && sightRay.intersectObject(root,true).length);
   }
 
   function projectModel(label) {
@@ -281,17 +268,12 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
 
 
   function projectCharacters() {
+    const occupied = toolbarBoxes.concat(venueLabelBoxes);
     for (const actor of characters.actors) {
       const {body,head,anchor,button} = actor;
       const p = body.localToWorld(anchor.copy(head)).project(camera);
-      const left = Math.round((p.x+1)*bounds.width/2-22);
-      const top = Math.round((1-p.y)*bounds.height/2-37);
-      const covered=toolbarBoxes.some(r=>left+22>r.left && left+22<r.right && top+22>r.top && top+22<r.bottom);
-      button.hidden = covered || Math.abs(p.z)>=1 || left<0 || left+44>bounds.width || top<0 || top+44>bounds.height;
-      if (!button.hidden && (left!==actor.labelX || top!==actor.labelY)) {
-        button.style.transform = `translate(${left}px, ${top}px)`;
-        actor.labelX=left; actor.labelY=top;
-      }
+      const inView = Math.abs(p.z) < 1 && Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1;
+      placeNameplate(actor, inView ? {x:(p.x+1)*bounds.width/2, y:(1-p.y)*bounds.height/2} : null, bounds, occupied);
       button.dataset.parked=String(Boolean(actor.visit));
       button.dataset.venue=actor.visit?.area || "";
       const phase = festivalMotion.enabled || ["carried","talking","parked","introducing"].includes(actor.phase) ? actor.phase : "paused";
@@ -309,9 +291,11 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
       button.title = words(...cast[actor.id].name) + " · " + text;
       if (actor.caption) actor.caption.textContent = text;
     }
+    return occupied;
   }
 
   function projectLabels() {
+    venueLabelBoxes=[];
     const projected = labels.map(label => ({label,model:projectModel(label)}));
     const occupied = projected.map(({model}) => model).concat(toolbarBoxes, toyFootprints.map(projectModel));
     // 場地文字避開整條動線；行走時只更新對話提示，不需要每幀重排七個地名。
@@ -328,6 +312,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
       element.dataset.labelVisible = String(Boolean(box));
       leader.hidden = !box;
       if (!box) continue;
+      venueLabelBoxes.push(box);
       occupied.push(box);
       element.style.transform = `translate(${Math.round(box.left)}px, ${Math.round(box.top)}px)`;
       const dx = MathUtils.clamp(model.x, box.left + 4, box.right - 4) - model.x;
@@ -369,22 +354,16 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
       population.update(animate ? delta : 0);
       toys.update(animate ? delta : 0,animate);
       if(delta>0 && !movingCamera && play.followPoint(followTarget)) {
-        const exchange=play.followExchange();
-        if(exchange && exchange!==framedExchange && perspective!=="top") {
-          framedExchange=exchange;
-          moveCamera(followTarget,conversationView(exchange),camera.zoom,true);
-        } else {
-          const shift=followTarget.sub(controls.target).multiplyScalar(1-Math.exp(-delta*4));
-          if(shift.lengthSq()>.00001) {
-            controls.target.add(shift);camera.position.add(shift);controls.update();
-          }
+        const shift=followTarget.sub(controls.target).multiplyScalar(1-Math.exp(-delta*4));
+        if(shift.lengthSq()>.00001) {
+          controls.target.add(shift);camera.position.add(shift);controls.update();
         }
       }
       renderer.render(scene,camera);
-      projectCharacters();
       dragging.project();
-      tour.project();
-      play.project(bounds,toolbarBoxes);
+      if (cameraDirty || movingCamera) projectLabels();
+      const nameObstacles = projectCharacters();
+      play.project(bounds,toolbarBoxes,nameObstacles);
       if (watchArrival?.phase==="working") {
         const arrived=watchArrival;
         watchArrival=null;
@@ -393,7 +372,6 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     }
     if (cameraDirty || movingCamera) {
       cameraDirty = false;
-      projectLabels();
       onZoomChange(camera.zoom, controls.minZoom, controls.maxZoom);
     }
     if (motion || runningEffects) requestDraw();
@@ -482,15 +460,18 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     moveCamera(target,offset,zoom,animate);
   }
 
-  function setArea(id, animate = true) {
-    play.clear();
-    tour.dismiss();
-    watchArrival=null;
+  function setArea(id, animate = true, focus = true) {
+    if (focus) {
+      play.clear();
+      characters.endIntro();
+      watchArrival=null;
+    }
     if (id) fullOverview = false;
     selected = id;
     for (const [areaId, landmark] of landmarks) landmark.rim.material = areaId === id ? landmark.active : landmark.accent;
     decorations.highlight(landmarks.get(id));
-    focusCamera(animate);
+    if (focus) focusCamera(animate);
+    else redrawCamera();
   }
 
   function setPerspective(next, refocus = false) {
@@ -517,6 +498,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
 
   function setTalking(id) {
     if(id) {watchArrival=null;population.interrupt(id);play.clear();}
+    else characters.endIntro();
     characters.setTalking(id);
     if (visible) redrawCamera();
   }
@@ -524,7 +506,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   function watchGuide(id) {
     population.interrupt(id);
     play.clear();
-    tour.dismiss();
+    characters.endIntro();
     characters.resume(id);
     characters.update(camera,0);
     const actor = festivalMotion.enabled ? characters.watch(id) : characters.actors.find(item=>item.id===id);
@@ -553,7 +535,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     if (!visible) return;
     population.interrupt(id);
     play.clear();
-    tour.dismiss();
+    characters.endIntro();
     const actor=characters.place(id,stationId,festivalMotion.enabled);
     if (!actor) return;
     watchArrival=null;
@@ -565,7 +547,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
 
   function standGuide(id,area="",point=null) {
     if (!visible || (area && !landmarks.has(area)) || (!area && !point)) return;
-    tour.dismiss();
+    characters.endIntro();
     population.interrupt(id);
     play.clear();
     const where=point || tour.positionFor(area);
@@ -579,7 +561,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
         const target=landmarks.get(area).model.position.clone().lerp(where,.35).add(new Vector3(0,2.5,0));
         moveCamera(target,perspective==="top" ? overheadOffset : exploreOffset,framedZoom(30,32),true);
       }
-      tour.show(id,area,!point);
+      onIntroduce(area,id);
     }
     redrawCharacters();
   }
@@ -587,7 +569,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   function setVisible(value) {
     if (visible && !value) {
       dragging.cancel();
-      tour.dismiss();
+      characters.endIntro();
       for (const actor of characters.actors) {
         if (actor.caption) actor.caption.textContent = words(...cast[actor.id].role);
         delete actor.button.dataset.phase;
@@ -623,6 +605,13 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     let hit = picking.intersectObjects(pickTargets,true)[0]?.object;
     if (!hit && perspective === "top") hit = picking.intersectObjects(hitAreas)[0]?.object;
     while (hit && !hit.userData.guideId && !hit.userData.stationGuide && !hit.userData.studentId && !hit.userData.helperId && !hit.userData.toyId && !hit.userData.areaId) hit=hit.parent;
+    if (hit?.userData.studentId) {
+      const student=population.students.find(person=>person.id===hit.userData.studentId);
+      if (!studentVisible(student)) return;
+    } else if (!hit || hit.userData.areaId) {
+      const near=play.nearStudent(event.clientX-rect.left,event.clientY-rect.top,studentVisible);
+      if (near) return near.root.userData;
+    }
     return hit?.userData;
   }
 
@@ -667,7 +656,11 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   return {
     setArea,setPerspective,zoomBy,setVisible,setTalking,watchGuide,placeGuide,standGuide,
     isParked(id) { return characters.actors.some(actor=>actor.id===id && actor.visit); },
-    resumeGuide(id) { tour.dismiss();characters.resume(id);redrawCharacters(); },
+    resumeGuide(id) { characters.resume(id);redrawCharacters(); },
+    areaForGuide(id) {
+      const actor = characters.actors.find(person => person.id === id);
+      return actor?.visit?.area || cast[actor?.duty.id]?.area;
+    },
     fitOverview() {fullOverview=true;},
     activityName(id) {
       const actor=characters.actors.find(item=>item.id===id);
@@ -679,7 +672,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
       visibilityObserver.disconnect();
       listeners.abort();
       controls.dispose();
-      for (const actor of characters.actors) actor.button.remove();
+      for (const actor of characters.actors) { actor.button.remove();actor.stem.remove(); }
       const geometries = new Set();
       const materials = new Set();
       scene.traverse(object => {

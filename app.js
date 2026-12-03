@@ -43,9 +43,9 @@
   const money = new Intl.NumberFormat("zh-TW");
   const pages = {
     login: "選擇示範角色", home: "首頁", schedule: "活動行程", directory: "地圖導覽", workshops: "手作報名",
-    activity: "活動介紹", bookings: "我的報名", staff: "活動工作人員報到", vendor: "攤位報到", meal: "便當領取", dining: "我的餐食", vouchers: "餐券核銷"
+    activities: "活動介紹", activity: "手作場次", bookings: "我的報名", staff: "活動工作人員報到", vendor: "攤位報到", meal: "便當領取", dining: "我的餐食", vouchers: "餐券核銷"
   };
-  const familyPages = new Set(["home", "schedule", "directory", "workshops", "activity", "bookings", "dining"]);
+  const familyPages = new Set(["home", "schedule", "directory", "activities", "workshops", "activity", "bookings", "dining"]);
   const roles = {
     family: { page: "home", accountId: "FD001", name: "教職員／眷屬", icon: "people", description: "行程・手作・QR Code" },
     "event-staff": { page: "staff", accountId: "STAFF001", name: "活動報到人員", icon: "qr", description: "入口與各場報到" },
@@ -56,8 +56,8 @@
   const accountsById = new Map([...demo.accounts, ...demo.staffAccounts].map(account => [account.id, account]));
 
   const ui = {
-    scheduleGroup: "全部", scheduleDemoEnabled: true, scheduleDemoTime: "09:20", directoryJumpHash: "",
-    directoryMapMode: "depth", directoryMapHash: "",
+    scheduleGroup: "全部", scheduleDemoEnabled: true, scheduleDemoTime: "09:20",
+    directoryMapMode: "depth",
     staffSession: "", staffCode: "",
     lookupCode: null, staffMessage: "", importPreview: null, importMessage: "", mealCode: "", mealImportRows: null
   };
@@ -100,6 +100,7 @@
     play: '<path d="m8 5 11 7-11 7Z"/>',
     pause: '<path d="M9 5v14m6-14v14"/>',
     pin: '<path d="M20 10c0 5-8 10-8 10s-8-5-8-10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2"/>',
+    book: '<path d="M3 5.5c3-1.2 6.2-.9 9 1.1 2.8-2 6-2.3 9-1.1v13c-3-1.2-6.2-.9-9 1.1-2.8-2-6-2.3-9-1.1zM12 6.6v13"/>',
     ticket: '<path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V8Z"/><path d="M14 6v2m0 3v2m0 3v2"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',
     check: '<path d="m5 12 4 4 10-10"/>',
@@ -122,7 +123,7 @@
 
   const workshopGroupNames = { A: "職人與生活體驗", B: "地方與新春文化" };
   const scheduleGroupIcons = new Map([["全部", "grid"], ["聚", "show"], ["逛", "market"], ["體驗", "craft"]]);
-  const navIcons = { home: "home", schedule: "calendar", directory: "pin", workshops: "craft", bookings: "ticket" };
+  const navIcons = { home: "home", schedule: "calendar", directory: "pin", activities: "book", workshops: "craft", bookings: "ticket" };
 
   function renderHeaderLanguage() {
     document.querySelector(".skip-link").textContent = t("跳到主要內容");
@@ -136,11 +137,12 @@
       const page = link.dataset.nav;
       const label = t(pages[page]);
       const shortLabel = page === "workshops" && locale.language === "en" ? "Crafts" : label;
-      link.innerHTML = icon(navIcons[page]) + escapeHtml(shortLabel);
+      link.setAttribute("aria-label", label);
+      link.innerHTML = icon(navIcons[page]) + `<span>${escapeHtml(shortLabel)}</span>`;
     }
     const qr = nav.querySelector(".nav-qr");
     qr.setAttribute("aria-label", t("我的 QR Code"));
-    qr.innerHTML = icon("qr") + "QR Code";
+    qr.innerHTML = icon("qr") + "<span>QR Code</span>";
     languagePicker.setAttribute("aria-label", t("切換語言"));
     for (const button of languagePicker.querySelectorAll("[data-language]")) {
       button.setAttribute("aria-pressed", String(button.dataset.language === locale.language));
@@ -472,7 +474,7 @@
   function homePlace(session) {
     const zone = directoryByLocation.get(session.location);
     const text = icon("pin") + " " + display(session.location);
-    return zone ? `<a class="location home-place" href="${directoryHref(zone, "", session.id)}"
+    return zone ? `<a class="location home-place" href="${directoryHref(zone, session.id)}"
       title="${t("在地圖查看這個場次")}">${text} ${icon("arrow")}</a>`
       : `<span class="location home-place">${text}</span>`;
   }
@@ -542,12 +544,36 @@
 
   function showMapGuide(id) {
     if (!isFamily() || currentPage() !== "directory" || !Object.hasOwn(guides.cast, id)) return;
+    const area = directoryMap.areaForGuide(id) || guides.cast[id].area;
+    selectDirectoryArea(area, id, false);
+  }
+
+  function showVenueIntro(area, guideId = guides.venues.get(area)?.host) {
+    const venue = guides.venues.get(area);
+    const guide = guides.cast[guideId];
+    if (!venue || !guide || !directoryMap || currentPage() !== "directory") return;
+    directoryMap.setTalking(guideId);
+    const { zone } = venue;
+    showDialog(display(zone.title), `<div class="venue-intro" data-venue="${zone.id}" data-guide="${guideId}">
+      <div class="venue-conversation">
+        <img class="venue-speaker" src="${guides.figureSrc(guideId)}" alt="">
+        <div class="venue-bubble"><strong>${guides.words(...guide.name)}</strong><p>${escapeHtml(guides.words(...venue.intro))}</p></div>
+      </div>
+      ${venueFacts(zone)}
+      <div class="venue-intro-actions">
+        <a class="button button-primary" href="${activitiesHref(zone)}">${icon("book")} ${t("查看完整活動介紹")} ${icon("arrow")}</a>
+        <button class="button button-quiet" data-action="guide-chat" data-guide="${guideId}" type="button">${t("問嚮導其他問題")}</button>
+      </div></div>`);
+  }
+
+  function showGuideQuestions(id) {
+    if (!directoryMap || !Object.hasOwn(guides.cast, id)) return;
     const title = guides.words("找嚮導問路", "Ask a guide");
     directoryMap?.setTalking(id);
     const activity = directoryMap?.activityName(id);
     const watch = activity ? `<button class="button guide-watch" type="button" data-action="guide-watch" data-guide="${id}">
       ${icon("pin")} ${festivalMotion.enabled ? guides.words("看「"+activity+"」示範","Watch this guide in action") : guides.words("在地圖查看道具","Find the prop on the map")}</button>` : "";
-    showDialog(title, `<div class="guide-dialog" data-guide-speech>${guides.speech(id, "", guideContext(readState()))}</div>${watch}${activity ? guides.placementChoices(id,directoryMap.isParked(id)) : ""}`);
+    showDialog(title, `<div class="guide-dialog" data-guide-speech>${guides.speech(id, "", guideContext(readState()))}</div>${watch}${guides.placementChoices(id, directoryMap.isParked(id), Boolean(activity))}`);
   }
 
   function renderHome(state) {
@@ -634,8 +660,12 @@
     </div>`;
   }
 
-  function directoryHref(zone, category = "", stopId = "") {
-    return catalogHref("directory", { sessionId: zone.id, category, stopId });
+  function directoryHref(zone, stopId = "") {
+    return catalogHref("directory", { sessionId: zone.id, stopId });
+  }
+
+  function activitiesHref(zone, category = "") {
+    return catalogHref("activities", { sessionId: zone.id, category });
   }
 
   function directoryNextStop(state, route) {
@@ -699,7 +729,7 @@
                     ${regions.map(({ zone }) => `<span class="directory-scene-leader" data-map-leader="${zone.id}"></span>`).join("")}
                   </div>
                   <div class="directory-map-annotations">
-                    ${regions.map(({ zone, label }, index) => `<button class="directory-scene-marker" type="button"
+                    ${regions.map(({ zone, label }, index) => `<button class="directory-scene-marker" type="button" aria-haspopup="dialog"
                       data-map-area="${zone.id}" style="left:${label[0]}%;top:${label[1]}%">
                       <span class="directory-scene-art" aria-hidden="true">
                         ${directoryLandmark(index)}<span class="directory-scene-number">${index + 1}</span>
@@ -715,7 +745,7 @@
                       data-map-area="${zone.id}" style="--map-area: polygon(${polygon})"></span>`).join("")}
                   </div>
                   <div class="directory-map-annotations">
-                    ${regions.map(({ zone, plan }, index) => `<button class="directory-flat-label" type="button" data-map-area="${zone.id}"
+                    ${regions.map(({ zone, plan }, index) => `<button class="directory-flat-label" type="button" aria-haspopup="dialog" data-map-area="${zone.id}"
                       style="--plan-x:${plan.label[0]}%;--plan-y:${plan.label[1]}%;--narrow-x:${plan.narrowLabel[0]}%;--narrow-y:${plan.narrowLabel[1]}%"
                       aria-label="${t`地圖區域 ${index + 1} ${display(zone.title)}`}">
                       <b aria-hidden="true">${index+1}</b><span>${display(zone.title)}</span></button>`).join("")}
@@ -730,13 +760,14 @@
               ${regions.map(({ zone }) => `<span class="directory-model-leader" data-model-leader="${zone.id}" hidden></span>`).join("")}
             </div>
             <div class="directory-model-labels">
-              ${regions.map(({ zone }, index) => `<button class="directory-model-label" data-model-label data-map-area="${zone.id}" data-label-visible="false" type="button">
+              ${regions.map(({ zone }, index) => `<button class="directory-model-label" data-model-label data-map-area="${zone.id}" data-label-visible="false" type="button" aria-haspopup="dialog">
                 <span class="directory-venue-number" aria-hidden="true">${index + 1}</span>${display(zone.title)}
               </button>`).join("")}
             </div>
           </div>
         </div>
         <div class="directory-map-footer">
+          <div class="map-explore-controls">
           <div class="directory-map-guidance" data-map-overlay>
             <select class="map-zone-jump" data-map-jump aria-label="${guides.words("前往場域","Go to a venue")}">
               <option value="">${guides.words("前往場域…","Go to a venue…")}</option>
@@ -744,11 +775,16 @@
             </select>
             <span class="directory-map-hint" data-image-hint>${t("拖曳移動・雙指縮放")}</span>
             <span class="directory-map-hint" data-model-hint hidden>
-              <span class="directory-map-mouse-hint">${guides.words("角色可自由拖放・拖到場域聽導覽","Drop a guide anywhere · Visit a venue for a tour")}</span>
-              <span class="directory-map-touch-hint">${guides.words("拖放角色・雙指縮放","Drop a guide anywhere · Pinch to zoom")}</span>
+              <span class="directory-map-mouse-hint">${guides.words("點學生打招呼・拖放嚮導聽介紹","Click students to say hi · Drag guides to explore")}</span>
+              <span class="directory-map-touch-hint">${guides.words("點學生打招呼・雙指縮放","Tap students to say hi · Pinch to zoom")}</span>
             </span>
             <span class="directory-map-hint" data-plan-hint hidden>${t("原圖方向・拖曳平移")}</span>
             <span class="directory-map-status" data-model-status role="status"></span>
+          </div>
+          <details class="map-extras">
+            <summary data-map-overlay aria-label="${t("地圖互動")}">${icon("people")} ${t("互動")}</summary>
+            <div class="map-extras-panel">${guides.mapCast()}<div data-campus-shortcuts></div></div>
+          </details>
           </div>
           <div class="directory-map-tools" data-map-overlay>
             <button class="button button-quiet button-small directory-effects" type="button" data-map-effects aria-label="${t("地圖動畫")}" aria-pressed="false" hidden>
@@ -761,44 +797,29 @@
             </div>
           </div>
         </div>
-        <button class="text-link directory-map-return" type="button" data-map-details data-action="directory-details" hidden>${t("查看攤位與活動")} ${icon("arrow")}</button>
       </div>
-      ${guides.mapCast()}
-      <details class="directory-area-list">
-        <summary>${t("依區域查看")}</summary>
-        <nav class="directory-venues" aria-label="${t("活動區域")}">
-          ${regions.map(({ zone }, index) => `<a href="${directoryHref(zone)}" data-map-area="${zone.id}">
-            <span class="directory-venue-number" aria-hidden="true">${index + 1}</span>${display(zone.title)}
-          </a>`).join("")}
-        </nav>
-      </details>
     </section>`;
   }
 
-  function selectDirectoryArea(id) {
+  function selectDirectoryArea(id, guideId, focus = true) {
     const zone = directoryById.get(id);
-    const target = zone ? directoryHref(zone) : "#directory";
     const route = currentRoute();
-    if (location.hash === target || (zone && route.stopId && route.sessionId === id)) {
-      directoryMap.setArea(zone?.id ?? "", true);
-      return;
+    if (route.sessionId !== id) {
+      // 地圖內探索保留同一個歷史項目，從完整介紹返回時仍能回到剛才的位置。
+      history.replaceState(history.state, "", zone ? directoryHref(zone) : "#directory");
+      const nextStop = main.querySelector("#directory-next-stop");
+      nextStop.hidden = true;
+      nextStop.replaceChildren();
     }
-    ui.directoryMapHash = target;
-    location.hash = target;
-  }
-
-  function focusDirectorySection(id) {
-    const section = document.getElementById(id);
-    if (!section) return;
-    section.focus({ preventScroll: true });
-    section.scrollIntoView({ block: "start" });
+    directoryMap.setArea(id, { force: true, focus });
+    if (zone) showVenueIntro(id, guideId);
   }
 
   function directoryCard(entry) {
     return `<article class="directory-card">
       ${entry.image ? `<div class="directory-card-visual"><img src="assets/directory/${escapeHtml(entry.image)}.webp" alt="" loading="lazy" decoding="async"></div>` : ""}
       <div class="directory-card-content">
-        <h4>${display(entry.name)}</h4>
+        <h3>${display(entry.name)}</h3>
         ${entry.detail ? `<p class="directory-card-detail">${display(entry.detail)}</p>` : ""}
         <p>${display(entry.description)}</p>
         ${entry.sessionId ? `<a class="text-link" href="${catalogHref("activity", { sessionId: entry.sessionId })}" aria-label="${t`查看${display(entry.name)}場次`}">${icon("clock")} ${t("查看場次")}</a>` : ""}
@@ -820,16 +841,30 @@
     return { title: zone.id === "club" ? t("食農沙龍") : t("體驗內容"), entries: [...courses.values()] };
   }
 
-  function renderDirectory(state, nextStop) {
-    return `<div class="directory-page">
-      ${renderDirectoryMap(state, nextStop)}<div id="directory-details">${renderDirectoryDetails(state)}</div>
-    </div>`;
+  function venueFacts(zone) {
+    return `<p class="directory-meta"><span class="location">${icon("pin")}${display(zone.location)}</span>${zone.hours ? `<span>${icon("clock")} ${escapeHtml(zone.hours)}</span>` : ""}</p>`;
   }
 
-  function renderDirectoryDetails(state) {
+  function renderActivities(state) {
     const route = currentRoute();
     const zone = directoryById.get(route.sessionId);
-    if (!zone) return "";
+    if (zone) return renderVenueDetails(state, zone, route.category);
+    return `<section class="activities-page">
+      ${pageHeading(pages.activities, "選一個場域，看裡面有哪些活動。", "book")}
+      <nav class="venue-index" aria-label="${t("活動區域")}">
+        ${mapRegions.map(([id], index) => {
+          const item = directoryById.get(id);
+          return `<a class="venue-tile" href="${activitiesHref(item)}">
+            ${directoryLandmark(index, "venue-tile-art")}
+            <span class="venue-tile-copy"><strong>${display(item.title)}</strong>
+              <span class="location">${icon("pin")}${display(item.location)}</span>
+              ${index === 0 ? `<span class="venue-teaser">${display(item.description)}</span>` : ""}</span>
+            ${icon("arrow")}</a>`;
+        }).join("")}
+      </nav></section>`;
+  }
+
+  function renderVenueDetails(state, zone, requestedCategory) {
     const sections = [...(zone.sections ?? [])];
     const courses = zone.courseCategory ? directoryCourses(zone, state) : null;
     const sessionIds = new Map(courses?.entries.map(entry => [entry.name, entry.sessionId]));
@@ -837,37 +872,42 @@
     const newEntries = courses?.entries.filter(entry => !listedNames.has(entry.name));
     if (newEntries?.length) sections.push({ ...courses, entries: newEntries });
     const categories = zone.id === "market" ? sections.map(section => section.title) : [];
-    const category = categories.includes(route.category) ? route.category : "";
+    const category = categories.includes(requestedCategory) ? requestedCategory : "";
     const visibleSections = category ? sections.filter(section => section.title === category) : sections;
     const landmarkIndex = mapRegions.findIndex(([id]) => id === zone.id);
-    return `
-      <section class="directory-overview" id="directory-zone" tabindex="-1" aria-labelledby="directory-zone-title">
+    return `<div class="activities-page">
+      <div class="venue-navigation"><a class="text-link" href="#activities">${icon("grid")} ${t("全部場域")}</a>
+        <label>${t("切換場域")}<select data-venue-switch>
+          ${mapRegions.map(([id]) => `<option value="${id}"${id === zone.id ? " selected" : ""}>${display(directoryById.get(id).title)}</option>`).join("")}
+        </select></label>
+      </div>
+      <section class="directory-overview" aria-labelledby="directory-zone-title">
         <div class="directory-overview-content">
           ${directoryLandmark(landmarkIndex, "directory-overview-art")}
           <div>
-            <h2 id="directory-zone-title">${display(zone.title)}</h2>
-            <p class="directory-meta"><span class="location">${icon("pin")}${display(zone.location)}</span>${zone.hours ? `<span>${icon("clock")} ${escapeHtml(zone.hours)}</span>` : ""}</p>
+            <h1 id="directory-zone-title">${display(zone.title)}</h1>
+            ${venueFacts(zone)}
             <p>${display(zone.description)}</p>
             ${zone.notice ? `<p class="directory-notice">${display(zone.notice)}</p>` : ""}
           </div>
         </div>
         <div class="directory-actions">
-          <button class="text-link directory-map-return" type="button" data-action="directory-map">${icon("pin")} ${t("回地圖")}</button>
+          <a class="text-link" href="${directoryHref(zone)}">${icon("pin")} ${t("在地圖上看位置")}</a>
           ${zone.courseCategory
           ? `<a class="button button-outline" href="${catalogHref("workshops", { category: zone.courseCategory })}">${icon("craft")} ${t("場次與報名")}</a>`
           : `<a class="button button-outline" href="#schedule">${icon("calendar")} ${t("全日行程")}</a>`}
         </div>
       </section>
       ${categories.length ? `<nav class="filters" aria-label="${t("市集分類")}">
-        ${["", ...categories].map(item => `<a class="filter" href="${directoryHref(zone, item)}" data-action="directory-zone"${item === category ? ' aria-current="true"' : ""}>${display(item || "全部")}</a>`).join("")}
+        ${["", ...categories].map(item => `<a class="filter" href="${activitiesHref(zone, item)}"${item === category ? ' aria-current="true"' : ""}>${display(item || "全部")}</a>`).join("")}
       </nav>` : ""}
       ${visibleSections.map(section => `<section class="directory-section">
-        <h3>${display(section.title)}</h3>
+        <h2>${display(section.title)}</h2>
         <div class="directory-grid">${section.entries.map(entry => directoryCard({
           ...entry, sessionId: entry.sessionId ?? sessionIds.get(entry.name)
         })).join("")}</div>
       </section>`).join("")}
-      ${visibleSections.length ? "" : `<p class="empty-panel">${t("場次待主辦公告。")}</p>`}`;
+      ${visibleSections.length ? "" : `<p class="empty-panel">${t("場次待主辦公告。")}</p>`}</div>`;
   }
 
   function renderSchedule(state) {
@@ -1615,7 +1655,13 @@
     homeStage?.destroy();
     homeStage = null;
     stopQrCamera();
-    const page = currentPage();
+    // 舊版分享的市集分類書籤直接帶到活動介紹。
+    const route = currentRoute();
+    if (route.page === "directory" && route.category && !route.stopId && directoryById.has(route.sessionId)) {
+      history.replaceState(history.state, "", activitiesHref(directoryById.get(route.sessionId), route.category));
+      route.page = "activities";
+    }
+    const page = route.page;
     campusEntrance?.setPage(page);
     if (page !== "home") {
       const showRoamingGuides = page !== "directory" && isFamily() && familyPages.has(page);
@@ -1637,7 +1683,7 @@
 
     const state = readState();
     const renderPage = {
-      home: renderHome, schedule: renderSchedule,
+      home: renderHome, schedule: renderSchedule, activities: renderActivities,
       workshops: renderWorkshops, activity: renderActivity, bookings: renderBookings,
       staff: renderStaff, vendor: renderStaff, meal: renderMeal, dining: renderDining, vouchers: renderVouchers
     };
@@ -1649,7 +1695,6 @@
     }
     accountButton.textContent = t(currentAccount.name);
     if (page === "directory") {
-      const route = currentRoute();
       const requestedArea = route.sessionId;
       const areaId = directoryById.has(requestedArea) ? requestedArea : "";
       const nextStop = directoryNextStop(state, route);
@@ -1659,13 +1704,13 @@
         panel.hidden = !nextStop;
         panel.dataset.minute = clockMinute(now);
         panel.innerHTML = renderDirectoryStop(state, nextStop, now);
-        main.querySelector("#directory-details").innerHTML = renderDirectoryDetails(state);
         directoryMap.setArea(areaId);
       } else {
-        main.innerHTML = renderDirectory(state, nextStop);
+        main.innerHTML = `<div class="directory-page">${renderDirectoryMap(state, nextStop)}</div>`;
         directoryMap = window.FamilyDayMap.create(main.querySelector("#directory-map"), mapRegions, {
           areaId, mode: nextStop ? "depth" : ui.directoryMapMode, arrivalFocus: Boolean(nextStop), festivalMotion,
           onSelect: selectDirectoryArea, onTalk: showMapGuide,
+          onIntroduce: (area, guide) => selectDirectoryArea(area, guide, false),
           onModeChange: mode => { ui.directoryMapMode = mode; }
         });
       }
@@ -1686,6 +1731,7 @@
     dialogContent.innerHTML = `<div class="dialog-heading"><h2 id="dialog-title">${title}</h2>
       <button class="icon-button" type="button" data-action="close-dialog" aria-label="${t("關閉")}">${icon("close")}</button></div>${content}`;
     if (!dialog.open) dialog.showModal();
+    else dialogContent.querySelector("[data-action='close-dialog']").focus({ preventScroll: true });
     syncQrCamera();
   }
 
@@ -2398,12 +2444,14 @@
       case "replay-opening": campusEntrance?.play(button); break;
       case "toggle-festival": festivalMotion.toggle(); break;
       case "guide-map": showMapGuide(button.dataset.guide); break;
+      case "guide-chat": showGuideQuestions(button.dataset.guide); break;
       case "guide-visit":
       case "guide-resume":
         if (dialog.open && currentPage()==="directory") {
           dialog.close();
           if (button.dataset.action==="guide-resume") directoryMap?.resumeGuide(button.dataset.guide);
-          else directoryMap?.visitGuide(button.dataset.guide,button.dataset.venue);
+          else if (directoryMap?.activityName(button.dataset.guide)) directoryMap.visitGuide(button.dataset.guide, button.dataset.venue);
+          else selectDirectoryArea(button.dataset.venue, button.dataset.guide);
         }
         break;
       case "guide-place": {
@@ -2435,8 +2483,8 @@
       case "guide-follow":
         if (dialog.open) dialog.close();
         if (button.hash === location.hash && currentPage() === "directory") {
+          event.preventDefault();
           selectDirectoryArea(currentRoute().sessionId);
-          focusDirectorySection("directory-map");
         }
         break;
       case "apply-meal-import": await applyMealRoster(button); break;
@@ -2448,21 +2496,6 @@
       }
       case "book": showBooking(session, button.dataset.payment === "paid"); break;
       case "cancel-booking": showBookingCancellation(session); break;
-      case "directory-map":
-        focusDirectorySection("directory-map");
-        break;
-      case "directory-details":
-        focusDirectorySection("directory-zone");
-        break;
-      case "directory-zone":
-        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) break;
-        if (location.hash === button.hash) {
-          event.preventDefault();
-          focusDirectorySection("directory-zone");
-        } else {
-          ui.directoryJumpHash = button.hash;
-        }
-        break;
       case "schedule-filter":
         ui.scheduleGroup = filter;
         render();
@@ -2600,7 +2633,10 @@
 
   async function handleChange(event) {
     const input = event.target;
-    if (input.id === "schedule-demo-mode") {
+    if (input.matches("[data-venue-switch]")) {
+      const zone = directoryById.get(input.value);
+      if (zone) location.hash = activitiesHref(zone);
+    } else if (input.id === "schedule-demo-mode") {
       ui.scheduleDemoEnabled = input.checked;
       document.getElementById("schedule-demo-time").disabled = !input.checked;
       refreshTimeDisplays(true);
@@ -2668,20 +2704,16 @@
     event.preventDefault();
     main.focus();
   });
-  window.addEventListener("hashchange", () => {
+  window.addEventListener("hashchange", event => {
     enterDemoRolePicker();
     if (dialog.open) dialog.close();
-    const jumpToDirectory = location.hash === ui.directoryJumpHash;
-    const stayOnMap = location.hash === ui.directoryMapHash;
-    ui.directoryJumpHash = "";
-    ui.directoryMapHash = "";
     render();
-    if (jumpToDirectory) {
-      focusDirectorySection("directory-zone");
-    } else if (!stayOnMap) {
-      main.focus({ preventScroll: true });
-      window.scrollTo(0, 0);
+    if (currentPage() === "activities" && new URL(event.oldURL).hash.split("?")[0] === location.hash.split("?")[0]) {
+      const filter = main.querySelector('.filters [aria-current="true"]');
+      if (filter) { filter.focus(); return; }
     }
+    main.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   });
   window.addEventListener("storage", event => {
     if (event.key !== storageKey) return;

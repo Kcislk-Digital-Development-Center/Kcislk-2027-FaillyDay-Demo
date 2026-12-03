@@ -1,6 +1,71 @@
 import { Vector3 } from "three";
 import { toyActions } from "./campus-toys.js?v=5";
 
+export function attachNameplate(view, button) {
+  const stem = document.createElement("span");
+  stem.className = "map-nameplate-stem";
+  stem.hidden = true;
+  view.querySelector(".directory-model-leaders").append(stem);
+  view.querySelector(".directory-model-labels").append(button);
+  return stem;
+}
+
+// 名牌從頭頂找最近的空位，指引線畫在所有文字後方。
+export function placeNameplate(target, head, bounds, occupied) {
+  const { button, stem } = target;
+  stem.hidden = button.hidden = !head;
+  if (!head) return;
+  const width = button.offsetWidth, height = button.offsetHeight;
+  const gap = 3;
+  const maxLeft = Math.max(2, bounds.width - width - 2);
+  const maxTop = Math.max(2, bounds.height - height - 2);
+  const centered = Math.round(Math.max(2, Math.min(head.x - width / 2, maxLeft)));
+  const above = Math.round(Math.max(2, Math.min(head.y - height - 5, maxTop)));
+  let best, lowest = Infinity;
+  function tryRow(top) {
+    const bottom = top + height;
+    const neighbors = occupied.filter(box => top < box.bottom + gap && bottom > box.top - gap);
+    const sides = neighbors.flatMap(box => [Math.floor(box.left - width - gap), Math.ceil(box.right + gap)]);
+    for (const left of [centered, ...sides]) {
+      if (left < 2 || left > maxLeft) continue;
+      const score = Math.hypot(left - centered, top - above);
+      const right = left + width;
+      if (score >= lowest || neighbors.some(box => left < box.right + gap && right > box.left - gap)) continue;
+      best = {left, top, right, bottom};
+      lowest = score;
+      if (!score) break;
+    }
+  }
+  // 從頭頂往上找最近的空位，只有頭頂貼近畫面邊緣且整列被佔滿才改放下方。
+  tryRow(above);
+  if (lowest > 0) {
+    const tops = occupied.map(box => Math.floor(box.top - gap - height));
+    for (const top of [2, ...tops]) {
+      if (top >= 2 && top < above && above - top < lowest) tryRow(top);
+    }
+  }
+  if (!best) {
+    for (const box of occupied) {
+      const top = Math.ceil(box.bottom + gap);
+      if (top > above && top <= maxTop && top - above < lowest) tryRow(top);
+    }
+  }
+  best ??= {left: centered, top: above, right: centered + width, bottom: above + height};
+  occupied.push(best);
+  const dx = Math.round(head.x - best.left - width / 2), dy = Math.round(head.y - best.bottom);
+  if (best.left !== target.labelX || best.top !== target.labelY) {
+    button.style.transform = `translate(${best.left}px, ${best.top}px)`;
+    stem.style.left = (best.left + width / 2) + "px";
+    stem.style.top = best.bottom + "px";
+    target.labelX = best.left; target.labelY = best.top;
+  }
+  if (dx !== target.lineX || dy !== target.lineY) {
+    stem.style.width = Math.hypot(dx, dy) + "px";
+    stem.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    target.lineX = dx; target.lineY = dy;
+  }
+}
+
 export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,redraw,canAnimate,signal}) {
   const bar=document.createElement("div");
   bar.className="campus-play";bar.hidden=true;
@@ -8,37 +73,49 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
   const heading=document.createElement("strong");
   heading.className="campus-play-title";heading.textContent=words("校園互動","Campus play");
   bar.append(heading);
-  const choices=[{id:"students",icon:"🎒",label:["找學生","Find a student"]},
-    {id:"helpers",icon:"👋",label:["看夥伴示範","Meet the hosts"]},...toyActions];
+  const choices=[{id:"helpers",icon:"👋",label:["看夥伴示範","Meet the hosts"]},...toyActions];
   for(const {id,icon,label} of choices) {
     const button=document.createElement("button");
     button.type="button";button.dataset.campusAction=id;
-    if(id==="students") button.title=words("跟著學生逛校園，再點一次可換人","Follow a student. Select again to switch.");
     if(id==="helpers") button.title=words("點一下看夥伴示範，再點一次可換人。","Follow a host to their activity. Select again to meet the next host.");
     const mark=document.createElement("span");
     mark.setAttribute("aria-hidden","true");mark.textContent=icon;
     button.append(mark,document.createTextNode(words(...label)));bar.append(button);
   }
   const status=document.createElement("span");
-  status.className="sr-only";status.setAttribute("role","status");bar.append(status);
-  view.closest(".directory-map-canvas").append(bar);
+  status.className="campus-play-status";status.setAttribute("role","status");
+  view.append(status);
+  view.closest(".directory-map-canvas").querySelector("[data-campus-shortcuts]").append(bar);
 
   const cloud=document.createElement("div");
   cloud.className="campus-speech";cloud.hidden=true;
   cloud.setAttribute("aria-hidden","true");
   const speaker=document.createElement("strong"),text=document.createElement("span");
-  cloud.append(speaker,text);view.append(cloud);
+  const portrait=document.createElement("img");
+  portrait.alt="";portrait.width=44;portrait.height=44;portrait.hidden=true;
+  cloud.append(portrait,speaker,text);view.append(cloud);
   const projected=new Vector3();
-  const studentName=words("康橋學生","KCIS student");
-  let focused=null,manual=null,last=null,index=-1,helperIndex=-1,timer=0,following=false;
+  const hosts=population.helpers.filter(helper=>!helper.design);
+  const students=[...population.students,...population.helpers.filter(helper=>helper.design)];
+  const targets=students.map(student=>{
+    const button=document.createElement("button");
+    button.type="button";button.className="campus-student-target map-nameplate";button.hidden=true;
+    button.dataset.student=student.id;
+    button.textContent=student.design.name;
+    button.setAttribute("aria-label",words("向 "+student.design.name+" 打招呼","Say hi to "+student.design.name));
+    button.addEventListener("click",()=>student.station ? meetHelper(student.id) : greetStudent(student.id),{signal});
+    const stem = attachNameplate(view, button);
+    return {student,button,stem,x:0,y:0};
+  });
+  let focused=null,manual=null,last=null,helperIndex=-1,timer=0,following=false;
   function clear() {
     clearTimeout(timer);
     manual=null;last=null;focused=null;following=false;
     cloud.hidden=true;status.textContent="";
   }
-  function say(root,height,name,lines,kind) {
+  function say(root,height,name,lines,kind,studentId) {
     clearTimeout(timer);
-    manual={root,height,name,lines,kind};
+    manual={root,height,name,lines,kind,studentId};
     status.textContent=name+" · "+words(...lines);
     timer=setTimeout(()=>{manual=null;redraw();},4900);
     redraw();
@@ -51,22 +128,10 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
     if(focus) frame(root.position,17,16,{prop:root,helper:population.helpers.find(person=>person.station===root)});
     say(root,def.speechHeight ?? 6.4,words(...def.title),toys.activate(id,canAnimate()),"toy");
   }
-  function findStudent() {
-    clear();
-    index=(index+1)%population.students.length;
-    focused=population.students[index];
-    const position=focused.root.position.clone();
-    if(focused.exchange) position.lerp(focused.exchange.guide.root.position,.43);
-    frame(position,25,22,{exchange:focused.exchange});
-    status.textContent=words("找到一位康橋學生。","You found a KCIS student.");
-    if(canAnimate()) following=true;
-    else greetStudent(focused.id);
-  }
   function followPoint(target) {
     if(!following) return false;
     target.copy(focused.root.position);
-    if(focused.exchange) target.lerp(focused.exchange.guide.root.position,.44);
-    if(focused.station) target.lerp(focused.station.position,.38);
+    target.lerp(focused.station.position,.38);
     target.y+=2.5;
     return true;
   }
@@ -74,7 +139,8 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
     const student=population.students.find(s=>s.id===id);
     if(!student) return;
     clear();focused=student;
-    say(student.root,4.53,studentName,student.watching?.spec.audience || ["嗨！一起逛家庭日吧！","Hi! Come explore Family Day with me!"],"student");
+    const reply=population.greet(student,camera.position,canAnimate());
+    say(student.root,student.headHeight,student.design.name,reply,"student",student.id);
   }
   function meetHelper(id,focus=false) {
     const helper=population.helpers.find(person=>person.id===id);
@@ -87,46 +153,53 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
       frame(target,20,18,{prop:helper.station,helper});
       following=animate;
     }
-    say(helper.root,4.85,words(...helper.spec.name),lines,"helper");
+    say(helper.root,4.85,helper.design?.name || words(...helper.spec.name),lines,"helper",helper.design ? helper.id : undefined);
     manual.helper=helper;
   }
   bar.addEventListener("click",event=>{
     const id=event.target.closest("[data-campus-action]")?.dataset.campusAction;
     if(!id) return;
-    // 從頁面下方操作時，讓取景後的人物和頭頂對話一起回到螢幕內。
-    if(!bar.closest("dialog[open]") && view.getBoundingClientRect().top < -24) {
-      bar.scrollIntoView({block:"end",behavior:"instant"});
-    }
-    if(id==="students") findStudent();
-    else if(id==="helpers") {
-      helperIndex=(helperIndex+1)%population.helpers.length;
-      meetHelper(population.helpers[helperIndex].id,true);
+    if(id==="helpers") {
+      helperIndex=(helperIndex+1)%hosts.length;
+      meetHelper(hosts[helperIndex].id,true);
     } else playToy(id,true);
   },{signal});
 
-  function position(root,height,bounds) {
+  function position(root,height,bounds,margin=8) {
     projected.copy(root.position);projected.y+=height;projected.project(camera);
     const x=(projected.x+1)*bounds.width/2,y=(1-projected.y)*bounds.height/2;
-    if(Math.abs(projected.z)>=1 || x<12 || y<8 || x>bounds.width-12 || y>bounds.height-12) return null;
+    if(Math.abs(projected.z)>=1 || x<margin || y<margin || x>bounds.width-margin || y>bounds.height-margin) return null;
     return {x,y};
   }
   function social(e) {
     const reply=e.age>=2.6;
     return reply ? {root:e.guide.root,height:6.5,partner:e.student.root,partnerHeight:3.5,name:words(...cast[e.guide.id].name),lines:e.lines.reply,kind:e.guide.id}
-      : {root:e.student.root,height:4.55,partner:e.guide.root,partnerHeight:5.15,name:studentName,lines:e.lines.call,kind:"student"};
+      : {root:e.student.root,height:e.student.headHeight,partner:e.guide.root,partnerHeight:5.15,name:e.student.design.name,studentId:e.student.id,lines:e.lines.call,kind:"student"};
   }
   function demoSpeech(helper) {
     if (helper.audience && helper.workAge>2.65) {
-      return {root:helper.audience.root,height:4.55,name:studentName,lines:helper.spec.audience,kind:"student",partner:helper.root,partnerHeight:3.7};
+      const guest=helper.audience;
+      return {root:guest.root,height:guest.headHeight,name:guest.design.name,studentId:guest.id,lines:helper.spec.audience,kind:"student",partner:helper.root,partnerHeight:3.7};
     }
-    return {root:helper.root,height:4.85,name:words(...helper.spec.name),lines:helper.spec.work,kind:"helper",
+    return {root:helper.root,height:4.85,name:helper.design?.name || words(...helper.spec.name),studentId:helper.design ? helper.id : undefined,lines:helper.spec.work,kind:"helper",
       partner:helper.audience?.root,partnerHeight:3.5};
   }
-  function project(bounds,obstacles) {
+  function projectTargets(bounds, occupied) {
+    for (const target of targets) {
+      const {student} = target;
+      const head = position(student.root, student.headHeight, bounds, 0);
+      placeNameplate(target, head, bounds, occupied);
+      if (!head) continue;
+      const center = position(student.root, student.headHeight * .58, bounds, 0) || head;
+      target.x = center.x; target.y = center.y;
+    }
+  }
+  function project(bounds,tools,obstacles) {
+    projectTargets(bounds,obstacles);
     let speech=manual;
     if (manual?.helper && manual.helper.workAge!==null) speech=demoSpeech(manual.helper);
     if (!speech && focused?.station && focused.workAge!==null && canAnimate()) speech=demoSpeech(focused);
-    let point=speech && position(speech.root,speech.height,bounds);
+    let point=speech && (position(speech.root,speech.height,bounds) || position(speech.root,speech.height*.66,bounds));
     if(!speech && canAnimate()) {
       const nearby=population.students.map(s=>s.exchange).filter(Boolean);
       const exchanges=[...new Set([focused?.exchange,last,...nearby])];
@@ -146,6 +219,11 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
     const line=words(...speech.lines);
     if(text.textContent!==line) text.textContent=line;
     if(speaker.textContent!==speech.name) speaker.textContent=speech.name;
+    portrait.hidden=!speech.studentId;
+    if (speech.studentId && portrait.dataset.student!==speech.studentId) {
+      portrait.dataset.student=speech.studentId;
+      portrait.src="assets/students/"+speech.studentId+".webp";
+    }
     cloud.dataset.speaker=speech.kind;cloud.hidden=false;
     const w=cloud.offsetWidth,h=cloud.offsetHeight;
     const reserve=obstacles.slice();
@@ -166,6 +244,21 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
       x=candidates.find(left=>!reserve.some(b=>left<b.right && left+w>b.left && y<b.bottom && y+h>b.top));
       if(x!==undefined) {top=y;below=flip;break;}
     }
+    if(top===undefined && manual) {
+      // 主動點到的人一定要能聽到回應。邊緣空間不足時，對話可暫時蓋過場名，優先避開操作鈕。
+      let best=Infinity;
+      for (const flip of [false,true]) {
+        const y=Math.max(3,Math.min(flip ? point.y+12 : point.y-h-9,bounds.height-h-3));
+        for (const left of candidates) {
+          const overlap=tools.reduce((sum,b)=>sum+
+            Math.max(0,Math.min(left+w,b.right)-Math.max(left,b.left))*
+            Math.max(0,Math.min(y+h,b.bottom)-Math.max(y,b.top)),0);
+          const faceUnder=left<point.x+5 && left+w>point.x-5 && y<point.y+15 && y+h>point.y;
+          const score=overlap*10+(faceUnder ? 300 : 0)+Math.abs(left+w/2-point.x)*.05;
+          if (score<best) { best=score;x=left;top=y;below=flip; }
+        }
+      }
+    }
     if(top===undefined) {cloud.hidden=true;return;}
     cloud.dataset.below=String(below);
     cloud.style.setProperty("--tail",Math.round(Math.max(10,Math.min(w-12,point.x-x)))+"px");
@@ -175,6 +268,19 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
     bar.hidden=!value;
     if(!value) clear();
   }
-  signal.addEventListener("abort",()=>{clear();bar.remove();cloud.remove();},{once:true});
-  return {project,setVisible,playToy,greetStudent,meetHelper,clear,followPoint,followExchange(){return following ? focused?.exchange : null;},stopFollowing(){following=false;}};
+  // 縮小時學生可能只佔幾個像素。以可見人物的中心補足點選範圍，仍由畫布接手平移和縮放。
+  function nearStudent(x,y,visible) {
+    let closest=null, best=18*18;
+    for (const target of targets) {
+      if (target.button.hidden) continue;
+      const d=(x-target.x)**2+(y-target.y)**2;
+      if (d<best && visible(target.student)) { closest=target.student;best=d; }
+    }
+    return closest;
+  }
+  signal.addEventListener("abort",()=>{
+    clear();bar.remove();cloud.remove();status.remove();
+    for (const {button,stem} of targets) { button.remove();stem.remove(); }
+  },{once:true});
+  return {project,setVisible,playToy,greetStudent,meetHelper,clear,followPoint,nearStudent,stopFollowing(){following=false;}};
 }

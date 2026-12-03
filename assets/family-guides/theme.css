@@ -132,21 +132,6 @@ html[lang="en"] .festival-hero h1 { font-size: clamp(32px,4.05vw,65px); letter-s
 .guide-dialog .guide-exchange { grid-template-columns: 82px minmax(0,1fr); margin-top: 0; }
 .guide-dialog .guide-figure { max-height: 170px; }
 .guide-dialog .guide-lines { padding: 12px; }
-.guide-beacon {
-  position: absolute; left: 0; top: 0; pointer-events: auto; touch-action: none; user-select: none;
-  width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
-  background: transparent; border: 0; border-radius: 12px; color: var(--primary); cursor: grab;
-}
-.guide-beacon::before,.guide-beacon::after { content: ""; grid-area: 1/1; }
-.guide-beacon::before {
-  width: 25px; height: 18px; border: 1.5px solid currentColor; border-radius: 9px 9px 9px 2px;
-  background: var(--surface); box-shadow: 0 1px 3px #3e493e40;
-}
-.guide-beacon::after { width: 3px; height: 3px; background: currentColor; border-radius: 50%; box-shadow: 5px 0 currentColor,-5px 0 currentColor; }
-.guide-beacon[data-phase="working"] { color: var(--gold-text); }
-.guide-beacon[data-phase="working"]::before { background: var(--gold-soft); }
-.guide-beacon:hover::before,.guide-beacon:focus-visible::before { background: var(--green-soft); }
-.guide-beacon:focus-visible { outline: 2px solid currentColor; }
 .guide-watch { background: var(--primary); color: var(--on-color); margin-top: 12px; }
 .guide-watch:hover { background: var(--primary-hover); }
 .guide-placement { border: 0; padding: 0; margin: 16px 0 0; }
@@ -159,7 +144,6 @@ html[lang="en"] .festival-hero h1 { font-size: clamp(32px,4.05vw,65px); letter-s
 .guide-placement button { padding: 7px 12px; min-height: 42px; }
 .guide-placement button:is(:hover,:focus-visible) { background: var(--green-soft); }
 .directory-map-model[data-carrying],.directory-map-model[data-carrying] * { cursor: grabbing; }
-.directory-map-model[data-carrying] .guide-beacon,.directory-map-model[data-carrying] .guide-tour-card { visibility: hidden; }
 .directory-map-model[data-carrying] .directory-model-label.is-drop-target { outline: 3px solid var(--print-gold); background: var(--primary); color: white; }
 .directory-map-model { touch-action: none; }
 .guide-drop-tray,.guide-placement-message {
@@ -194,25 +178,19 @@ html[lang="en"] .festival-hero h1 { font-size: clamp(32px,4.05vw,65px); letter-s
 .guide-placement summary { cursor: pointer; color: var(--primary-hover); font-weight: 750; }
 .guide-placement[open] summary { margin-bottom: 6px; }
 .guide-resume { margin-top: 12px; }
-.guide-tour-card {
-  position: absolute; z-index: 4; right: 14px; bottom: 80px; width: min(350px,calc(100% - 24px));
-  display: grid; grid-template-columns: 52px 1fr 28px; gap: 4px 10px; align-items: start;
-  padding: 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--green-line);
-  border-top: 4px solid var(--primary); border-radius: 16px; box-shadow: 0 4px 20px #30443738;
-}
-.guide-tour-card[hidden] { display:none; }
-.guide-tour-card.near-left { right: auto; left: 12px; }
-.guide-tour-card.near-top { top: 66px; bottom: auto; }
-.guide-tour-card img { width: 52px; height: 58px; border-radius: 12px; object-fit: contain; background: var(--green-soft); }
-.guide-tour-copy h2 { font-size: 1.15rem; line-height: 1.25; margin: 3px 0; }
-.guide-tour-copy p { line-height: 1.45; font-size: .92rem; margin: 2px 0 5px; }
-.guide-tour-copy small { font-size:.75rem; line-height: 1.3; color: var(--muted); }
-.guide-tour-close { cursor: pointer; background: var(--green-soft); color: var(--primary); border:0; font: bold 20px/1 var(--sans); border-radius:50%; width:30px; height:30px; }
-.guide-tour-card a { grid-column: 2/-1; justify-self: start; }
+#dialog:has(.venue-intro) { width: min(490px,calc(100% - 24px)); border-top: 4px solid var(--primary); }
+#dialog:has(.venue-intro)::backdrop { background: rgb(20 50 45 / .34); }
+.venue-intro { display: grid; gap: 17px; }
+.venue-conversation { display: grid; grid-template-columns: clamp(68px,16vw,100px) minmax(0,1fr); align-items: center; gap: 12px; }
+.venue-speaker { width: 100%; max-height: 132px; object-fit: contain; }
+.venue-bubble { position: relative; padding: 12px 15px; border: 1px solid var(--primary); border-radius: 14px 14px 14px 3px; background: var(--surface); }
+.venue-bubble::before { content: ""; position: absolute; left: -5px; top: 57%; width: 8px; height: 8px; transform: rotate(45deg); border: solid var(--primary); border-width: 0 0 1px 1px; background: inherit; }
+.venue-bubble strong { color: var(--primary-hover); font-size: .84rem; }
+.venue-bubble p { margin: 4px 0 0; line-height: 1.5; }
+.venue-intro .directory-meta { margin: 0; }
+.venue-intro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 @media (max-height: 520px) {
   .guide-drop-tray { top: 48px; }
-  .guide-tour-card { bottom: 50px; padding: 8px 12px; }
-  .guide-tour-card.near-top { top: 50px; }
 }
 .directory-map:is([data-map-mode="depth"],[data-map-mode="top"]) .directory-map-stage {
   background: radial-gradient(circle,#347a7d40 1px,transparent 1.3px) 0 0 / 16px 16px,linear-gradient(135deg,var(--blue-soft),var(--print-cream) 70%,var(--green-soft));

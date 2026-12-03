@@ -1,0 +1,28 @@
+// 名字只用來辨認地圖上的學生；制服與髮型是造型資料。
+export const studentCast = {
+  mia: { name:"Mia", uniform:"shirt", hair:"long", gesture:"wave",
+    lines:[["嗨！今天好多人，我剛剛差點跟著別班走了。","Hi! There are so many people. I almost walked off with another class!"],
+      ["剛才有人叫我拍照，我比了兩次耶！","Someone took my photo. I did the peace sign twice!"]] },
+  ethan: { name:"Ethan", uniform:"blazer", hair:"tousled", gesture:"wave",
+    lines:[["嗨，我是 Ethan！我剛剛聽到好大一聲鑼。","Hi, I’m Ethan! Did you hear that gong just now?"],
+      ["我本來想擺個酷姿勢，結果先笑場了。","I tried to strike a cool pose, but I started laughing."]] },
+  chloe: { name:"Chloe", uniform:"gold-skirt", hair:"bob", gesture:"cheer",
+    lines:[["你也看到那朵花了嗎？它才剛開耶！","Did you see that flower? It just opened!"],
+      ["我練了一個超大的愛心，你收到了嗎？","I practiced making a giant heart. Did you catch it?"]] },
+  leo: { name:"Leo", uniform:"gold-trousers", hair:"swept", gesture:"heart",
+    lines:[["嗨！送你一個愛心，接住了！","Hi! Here’s a heart for you. Catch!"],
+      ["我每次拍照都比這個手勢。","This is my go-to pose for photos."]] },
+  noah: { name:"Noah", uniform:"red-vest", hair:"swept", gesture:"cheer",
+    lines:[["咚、咚、咚！我好像抓到鼓的節奏了。","Boom, boom, boom! I think I’ve got the beat."],
+      ["這一拍有跟上嗎？再來一次！","Did we get that beat? One more time!"]] },
+  emma: { name:"Emma", uniform:"dark-skirt", hair:"long", gesture:"heart",
+    lines:[["家庭日快樂！這個愛心是送你的。","Happy Family Day! This heart is for you."],
+      ["我跟朋友約好，見面就要這樣打招呼。","My friend and I always greet each other like this."]] },
+  oliver: { name:"Oliver", uniform:"shorts", hair:"bowl", gesture:"wave",
+    lines:[["我剛剛差一點就套中了，只有一點點！","I almost got the ring on the peg. I was this close!"],
+      ["你看到我的手舉多高了嗎？嗨！","See how high I can wave? Hi!"]] },
+  lily: { name:"Lily", uniform:"pinafore", hair:"pigtails", gesture:"heart",
+    lines:[["我剛學會用手比愛心，你看！","I just learned to make a heart with my hands. Look!"],
+      ["剛剛吉祥物也對我笑了耶！","The mascot smiled back at me!"]] },
+  ruby: { name:"Ruby", uniform:"shirt", hair:"long" }
+};

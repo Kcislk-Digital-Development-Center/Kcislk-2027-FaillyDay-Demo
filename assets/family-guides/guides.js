@@ -7,24 +7,28 @@
   // 吉祥物以外觀標示，定名後只需更新這份角色資料。
   const cast = {
     green: {
+      area: "market",
       name: ["綠色吉祥物", "Green Mascot"], role: ["市集嚮導", "Market guide"],
       greeting: ["逛累了嗎？中庭籃球場有餐車和點心攤。想先看看有什麼好吃的？",
         "Hungry after exploring? The food trucks and snack stalls are at the courtyard basketball court. Shall we take a look?"],
       topics: ["updates", "market", "wallet", "now"]
     },
     aqua: {
+      area: "culture",
       name: ["水藍色吉祥物", "Aqua Mascot"], role: ["手作嚮導", "Workshop guide"],
       greeting: ["喜歡動手做嗎？我們去草地找年味，也可以先看看哪一場手作還有位置。",
         "Feel like making something? Explore New Year crafts on the lawn, or check which workshops have seats."],
       topics: ["culture", "crafts", "mine"]
     },
     elementary: {
+      area: "culture",
       name: ["思玎校長", "Principal Sding"], role: ["小學部校長", "Elementary principal"],
       greeting: ["歡迎一家人來走春！孩子喜歡猜燈謎，還是想動手印紅包袋？可以從中庭草地出發。",
         "Welcome, families! If your children enjoy lantern riddles or printing red envelopes, start at the courtyard lawn."],
       topics: ["culture", "now", "wallet"]
     },
     secondary: {
+      area: "stage",
       name: ["智源校長", "Principal Chih-Yuan"], role: ["中學部校長", "Secondary principal"],
       greeting: ["歡迎來到家庭日！從體育館主舞台出發，看看今天的表演，也為自己留一點手作時間。",
         "Welcome to Family Day! Start at the gym stage for a performance, then leave a little time for a workshop."],
@@ -46,21 +50,22 @@
     wellness: [["身心紓壓","Wellness"],["逛累了就來舞蹈教室坐一坐。這裡有靜心瑜珈和頌缽體驗，留一段時間給自己。","Take a breather in the dance studio. Choose a quiet yoga session or listen to singing bowls."]]
   };
   const directory=window.FamilyDayDirectory;
+  const venueHosts = { stage: "secondary", expo: "aqua", market: "green", club: "secondary", culture: "elementary", food: "green", wellness: "elementary" };
   const venues=new Map(directory.mapRegions.map(([id])=>{
     const zone=directory.zones.find(entry=>entry.id===id);
-    return [id,{zone,short:venueCopy[id][0],intro:venueCopy[id][1]}];
+    return [id,{zone,host:venueHosts[id],short:venueCopy[id][0],intro:venueCopy[id][1]}];
   }));
 
-  function placementChoices(id,parked=false) {
+  function placementChoices(id,parked,canPlace) {
     const buttons=[...venues].map(([key,{zone}])=>`<button type="button" data-action="guide-visit" data-guide="${id}" data-venue="${key}">${locale.t(zone.title)}</button>`).join("");
-    return `<fieldset class="guide-placement"><legend>${words("玩道具","Try a prop")}</legend>
-      <div>${Object.entries(props).map(([key,label])=>`<button type="button" data-action="guide-place" data-guide="${id}" data-station="${key}">${words(...label)}</button>`).join("")}</div></fieldset>
+    return `${canPlace ? `<fieldset class="guide-placement"><legend>${words("玩道具","Try a prop")}</legend>
+      <div>${Object.entries(props).map(([key,label])=>`<button type="button" data-action="guide-place" data-guide="${id}" data-station="${key}">${words(...label)}</button>`).join("")}</div></fieldset>` : ""}
       <details class="guide-placement"><summary>${words("聽七區導覽","Explore seven venues")}</summary><div>${buttons}</div></details>
-      ${parked ? `<button class="text-link guide-resume" type="button" data-action="guide-resume" data-guide="${id}">${words("回到原本路線","Resume the guide’s route")}</button>` : ""}`;
+      ${canPlace && parked ? `<button class="text-link guide-resume" type="button" data-action="guide-resume" data-guide="${id}">${words("回到原本路線","Resume the guide’s route")}</button>` : ""}`;
   }
   const topics = {
     updates: { question: ["今天有什麼公告？", "Any news for today?"], href: "#workshops", link: ["查看最新手作場次", "See the workshop listings"] },
-    market: { question: ["哪裡有點心？", "Where are the snacks?"], area: "market", link: ["看餐飲攤位", "Explore food stalls"] },
+    market: { question: ["哪裡有點心？", "Where are the snacks?"], area: "market", href: "#activities/market", link: ["看餐飲攤位", "Explore food stalls"] },
     culture: { question: ["草地上玩什麼？", "What's on the lawn?"], area: "culture", link: ["去新春文化體驗區", "Find New Year activities"] },
     stage: { question: ["主舞台在哪裡？", "Where is the stage?"], area: "stage", link: ["在地圖看主舞台", "Find the main stage"] },
     now: { question: ["現在有什麼活動？", "What's on now?"], href: "#schedule", link: ["看完整時間表", "Open the timetable"] },
@@ -133,7 +138,7 @@
 
   function topicLink(key) {
     const topic = topics[key];
-    return { href: topic.area ? "#directory/" + topic.area : topic.href, label: W(topic.link) };
+    return { href: topic.href || "#directory/" + topic.area, label: W(topic.link) };
   }
 
   function speech(id, topicId, context) {
@@ -189,7 +194,7 @@
 
   function mapCast() {
     return `<section class="guide-map-cast" aria-labelledby="guide-map-heading"><div class="guide-heading"><h2 id="guide-map-heading">${words("找嚮導問路", "Ask a guide")}</h2>
-      <span>${words("點一下聊聊，拖到場域聽介紹，放在空地也能停留", "Tap to chat, drop on a venue for a tour, or leave your guide anywhere on the map")}</span></div>
+      </div>
       <div class="guide-choices">${mapGuideButtons()}</div></section>`;
   }
 

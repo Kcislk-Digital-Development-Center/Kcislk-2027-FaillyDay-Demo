@@ -92,7 +92,7 @@ export function bindGuideDrag(view, { camera, characters, controls, pick, tour, 
     if (station) return {station:station.dataset.dropStation};
     const venue=target.closest("[data-drop-area]");
     if (venue) return {area:venue.dataset.dropArea};
-    if (target.closest(".guide-drop-tray,.guide-tour-card")) return null;
+    if (target.closest(".guide-drop-tray")) return null;
     setRay(x,y);
     const label=target.closest("[data-model-label]");
     if (label) return tour.targetAt(ray,label.dataset.mapArea,surface);

@@ -10,9 +10,9 @@ export const fairHosts = [
     start:.88, speed:2.35, path:[[60.38,68.55],[59.1,69.5],[57.5,68.6],[57.7,66.6],[58.85,67.45],[59.5,68.62]],
     invite:["來套圈圈，我帶你找木樁。","Come along. I’ll show you the pegs."], work:["瞄準木樁，手腕輕輕往前送！","Aim for the peg and flick your wrist!"],
     audience:["套中了！換我試試看。","It landed! Can I try next?"] },
-  { id:"drummer", toy:"drum", name:["學生鼓手","Student drummer"], outfit:"skirt", hair:"bob", bag:0x397f86,
+  { id:"ruby", toy:"drum", name:["Ruby · 學生鼓手","Ruby · Student drummer"],
     start:.46, speed:2.50, path:[[89.0,36.3],[88.6,38.7],[90.9,40.0],[92.1,38.1],[90.7,36.65]],
-    invite:["聽！鼓在這邊，跟我來。","The drum is this way. Follow me!"], work:["左、右、左！跟我一起打拍子。","Left, right, left! Keep the beat with me."],
+    invite:["我在練鼓！想聽我打一段嗎？","I’m practicing the drum. Want to hear a beat?"], work:["左、右、左！跟我一起打拍子。","Left, right, left! Keep the beat with me."],
     audience:["我也跟上拍子了！","I’ve got the beat too!"] }
 ];
 
@@ -91,7 +91,7 @@ export function createPerformers(helpers,students,toys) {
         }
         if (!helper.audience && helper.workAge<2.0) {
           const guest=students.find(s=>{
-            if (s.exchange || s.watching) return false;
+            if (s.exchange || s.watching || s.greeting) return false;
             const distance=s.root.position.distanceToSquared(helper.root.position);
             return distance>2.2**2 && distance<8.6**2;
           });
