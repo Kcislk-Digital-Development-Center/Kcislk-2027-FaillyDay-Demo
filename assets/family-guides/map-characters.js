@@ -85,14 +85,17 @@ export function createMapCharacters(size) {
   const carryPoint=new Vector3();
   let carryAge=0, pull=0;
 
-  function reachForProp(actor, amount) {
+  function reachArm(actor,amount,greeting) {
     const {body,root,rig,sleeve,forearm,elbowJoint,hand} = actor;
     const {station}=actor.duty;
     const reaching = amount>.001;
     sleeve.visible = forearm.visible = elbowJoint.visible = hand.visible = reaching;
     if (rig) rig.rightArm.visible = !reaching;
     if (!reaching) return;
-    station.grip.getWorldPosition(grip);
+    if (greeting) {
+      grip.lerpVectors(root.position,greeting.student.root.position,.65);
+      grip.y=root.position.y+3.04;
+    } else station.grip.getWorldPosition(grip);
     const useLeftSide=Boolean(rig) || axis.subVectors(grip,root.position).dot(right)<0;
     const side=useLeftSide ? -1 : 1;
     body.localToWorld(shoulder.set(side*(rig ? .71 : 1.13),rig ? 1.94 : 1.44,.21));
@@ -125,7 +128,10 @@ export function createMapCharacters(size) {
       const {root,body,rig,duty} = actor;
       const {station,path,travel,workTime,period} = duty;
       const carrying=held===actor;
-      const step=talking===actor.id || carrying || actor.visit ? 0 : delta;
+      const greeting=!carrying && talking!==actor.id && presenting!==actor.id ? actor.studentEncounter : null;
+      const replying=greeting && greeting.age>=2.6;
+      const beat=replying ? Math.max(0,Math.sin((greeting.age-2.6)*Math.PI*1.03)) : 0;
+      const step=talking===actor.id || carrying || actor.visit || greeting ? 0 : delta;
       if (step>0) {
         actor.elapsed = (actor.elapsed+step)%period;
         if (actor.repeatWork && actor.elapsed>=travel+workTime) {
@@ -165,16 +171,18 @@ export function createMapCharacters(size) {
         path.getTangentAt(u,tangent).multiplyScalar(returning ? -1 : 1);
       } else if (actor.visit) tangent.copy(actor.visit.facing);
       else tangent.subVectors(station.group.position,root.position).normalize();
-      const stride = Math.sin(time*6.6) * Math.sin(Math.PI*walk);
+      if(greeting) tangent.subVectors(greeting.student.root.position,root.position);
+      const stride = (greeting ? 0 : 1) * Math.sin(time*6.6) * Math.sin(Math.PI*walk);
       // 模型面向行進方向或手邊的道具，繞到側面也能看到完整的髮型。
       const heading=Math.atan2(tangent.x,tangent.z);
       const turn=actor.heading===undefined ? 0 : Math.atan2(Math.sin(heading-actor.heading),Math.cos(heading-actor.heading));
-      actor.heading=actor.heading===undefined ? heading : actor.heading+turn*(1-Math.exp(-step*6));
+      actor.heading=actor.heading===undefined ? heading : actor.heading+turn*(1-Math.exp(-(greeting ? delta : step)*6));
       const leaning=Math.sin(progress*Math.PI);
       const sway=carrying && animateCarry ? .16*Math.sin(carryAge*5.4)+pull*.23 : 0;
       const swing=Math.sin(sway)*body.scale.y*(rig ? 3.65 : 2.8);
-      body.rotation.set(carrying ? -.07 : .105*leaning,actor.heading,carrying ? sway : stride*.055,"YXZ");
+      body.rotation.set(carrying ? -.07 : .105*leaning+(rig ? beat*.17 : 0),actor.heading,carrying ? sway : stride*.055,"YXZ");
       body.position.set(Math.cos(actor.heading)*swing,carrying ? 2.65 : .16+Math.abs(stride)*(rig ? .24 : .62),-Math.sin(actor.heading)*swing);
+      if(greeting?.lines.gesture==="hop") body.position.y+=beat*.70;
       body.scale.y=1.48*(1+(rig ? 0 : Math.abs(stride)*.055));
       if (rig) {
         const stepAngle=carrying ? sway*.72 : stride*(rig.skirt ? .29 : .64);
@@ -184,7 +192,8 @@ export function createMapCharacters(size) {
       }
       if (duty.operator===actor) station.perform(progress);
       const reach = held===actor ? 0 : MathUtils.smoothstep(progress,.03,.15)*(1-MathUtils.smoothstep(progress,.89,.99));
-      reachForProp(actor,reach);
+      const highFive=greeting?.lines.gesture==="five" ? MathUtils.smoothstep(greeting.age,.85,1.65)*(.76+beat*.24) : 0;
+      reachArm(actor,Math.max(reach,highFive),highFive ? greeting : null);
     }
   }
 

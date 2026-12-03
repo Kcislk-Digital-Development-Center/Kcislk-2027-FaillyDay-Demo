@@ -7,7 +7,10 @@ import { OrbitControls } from "./vendor/three/OrbitControls.js";
 import { campusSize, createCampus } from "./directory-campus.js?v=6";
 import { createFestivalDecorations } from "./directory-festival.js?v=3";
 import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=1";
-import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=9";
+import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=10";
+import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=1";
+import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=1";
+import { bindCampusPlay } from "./assets/family-guides/campus-play.js?v=1";
 import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=4";
 import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=2";
 
@@ -117,6 +120,8 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const decorations = createFestivalDecorations(campusSize);
   const { guides, hitAreas } = createRegionGuides(centers);
   const characters = createMapCharacters(campusSize);
+  const population = createCampusStudents(campusSize,characters.actors);
+  const toys = createCampusToys(campusSize);
   const fairground = createCampusDetails(campusSize);
   const guideLayer = view.querySelector(".directory-model-labels");
   const { cast, words } = window.FamilyDayGuides;
@@ -142,7 +147,8 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     actor.button = button;
   }
   const pickTargets = characters.actors.flatMap(actor => [actor.root,actor.duty.station.group]);
-  scene.add(campus, fairground, decorations.group, guides, characters.group);
+  pickTargets.push(...population.students.map(s=>s.collider),...Object.values(toys.sites));
+  scene.add(campus,fairground,decorations.group,guides,characters.group,population.group,toys.group);
 
   const camera = new OrthographicCamera(-1, 1, 1, -1, .5, 420);
   camera.position.copy(overviewTarget).add(overviewOffset);
@@ -175,7 +181,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     return { id, element, anchor, corners, width: 0, height: 0, leader: view.querySelector(`[data-model-leader="${id}"]`) };
   });
   pickTargets.push(...[...landmarks.values()].map(({model})=>model));
-  const labelRay = new Vector3();
+  const labelRay = new Vector3(), followTarget = new Vector3();
   const picking = new Raycaster();
   const pointer = new Vector2();
   const listeners = new AbortController();
@@ -198,8 +204,18 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   let lastDecorationFrame = null;
 
   const tour=createVenueTour(view,{scene,camera,centers,landmarks,landingSurfaces,campusSize,characters,redraw:redrawCharacters,signal});
+  const canAnimate=()=>festivalMotion.enabled;
+  const play=bindCampusPlay(view,{population,toys,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,
+    frame(point,width,height) {
+      tour.dismiss();
+      watchArrival=null;
+      const target=point.clone().add(new Vector3(0,2.5,0));
+      const offset=perspective==="top" ? overheadOffset : new Vector3(16,54,91);
+      moveCamera(target,offset,framedZoom(width,height),canAnimate());
+    }
+  });
   const dragging=bindGuideDrag(view,{camera,characters,controls,pick,tour,onTalk,onPlace:placeGuide,onStand:standGuide,
-    onLift() { motion=null;watchArrival=null; }, redraw:redrawCharacters,signal});
+    onLift() { motion=null;watchArrival=null;population.interrupt();play.clear(); }, redraw:redrawCharacters,signal});
 
   function projectModel(label) {
     const point = labelRay.copy(label.anchor).project(camera);
@@ -304,11 +320,21 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     }
     if (cameraDirty || movingCamera || movingDecorations || actorsDirty) {
       actorsDirty = false;
-      characters.update(camera,delta,festivalMotion.enabled && !reducedMotion.matches);
+      const animate=canAnimate();
+      characters.update(camera,delta,animate);
+      population.update(animate ? delta : 0);
+      toys.update(animate ? delta : 0,animate);
+      if(delta>0 && !movingCamera && play.followPoint(followTarget)) {
+        const shift=followTarget.sub(controls.target).multiplyScalar(1-Math.exp(-delta*4));
+        if(shift.lengthSq()>.00001) {
+          controls.target.add(shift);camera.position.add(shift);controls.update();
+        }
+      }
       renderer.render(scene,camera);
       projectCharacters();
       dragging.project();
       tour.project();
+      play.project(bounds,toolbarBoxes);
       if (watchArrival?.phase==="working") {
         const arrived=watchArrival;
         watchArrival=null;
@@ -339,6 +365,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
 
   function updateEffects() {
     lastDecorationFrame = null;
+    if(!canAnimate()) population.interrupt();
     onEffectsChange(festivalMotion.enabled);
     redrawCamera();
   }
@@ -406,6 +433,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   }
 
   function setArea(id, animate = true) {
+    play.clear();
     tour.dismiss();
     watchArrival=null;
     if (id) fullOverview = false;
@@ -418,6 +446,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   function setPerspective(next, refocus = false) {
     if (perspective === next && !refocus) return;
     watchArrival=null;
+    play.stopFollowing();
     perspective = next;
     const overhead = next === "top";
     controls.enableRotate = !overhead;
@@ -430,18 +459,21 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   }
 
   function zoomBy(multiplier) {
+    play.stopFollowing();
     watchArrival=null;
     const zoom = MathUtils.clamp((motion?.toZoom ?? camera.zoom) * multiplier, controls.minZoom, controls.maxZoom);
     moveCamera(controls.target, camera.position.clone().sub(controls.target), zoom, true);
   }
 
   function setTalking(id) {
-    if(id) watchArrival=null;
+    if(id) {watchArrival=null;population.interrupt(id);play.clear();}
     characters.setTalking(id);
     if (visible) redrawCamera();
   }
 
   function watchGuide(id) {
+    population.interrupt(id);
+    play.clear();
     tour.dismiss();
     characters.resume(id);
     characters.update(camera,0);
@@ -466,6 +498,8 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
 
   function placeGuide(id,stationId) {
     if (!visible) return;
+    population.interrupt(id);
+    play.clear();
     tour.dismiss();
     const actor=characters.place(id,stationId,festivalMotion.enabled);
     if (!actor) return;
@@ -479,6 +513,8 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   function standGuide(id,area="",point=null) {
     if (!visible || (area && !landmarks.has(area)) || (!area && !point)) return;
     tour.dismiss();
+    population.interrupt(id);
+    play.clear();
     const where=point || tour.positionFor(area);
     const facing=camera.position.clone().sub(controls.target).setY(0).normalize();
     const actor=characters.stand(id,where,facing,area);
@@ -505,6 +541,8 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
       }
     }
     visible = value;
+    play.setVisible(value);
+    if(!value) population.interrupt();
     controls.enabled = value;
     lastDecorationFrame = null;
     cancelAnimationFrame(frame);
@@ -513,9 +551,10 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   }
 
   controls.addEventListener("change", redrawCamera);
-  controls.addEventListener("start", () => { motion = null; watchArrival=null; });
+  controls.addEventListener("start", () => { motion=null;watchArrival=null;play.stopFollowing(); });
   reducedMotion.addEventListener("change", () => {
     controls.enableDamping = !reducedMotion.matches;
+    updateEffects();
   }, { signal });
   festivalMotion.subscribe(updateEffects, { signal });
   document.addEventListener("visibilitychange", updateEffects, { signal });
@@ -530,7 +569,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     picking.setFromCamera(pointer,camera);
     let hit = picking.intersectObjects(pickTargets,true)[0]?.object;
     if (!hit && perspective === "top") hit = picking.intersectObjects(hitAreas)[0]?.object;
-    while (hit && !hit.userData.guideId && !hit.userData.stationGuide && !hit.userData.areaId) hit=hit.parent;
+    while (hit && !hit.userData.guideId && !hit.userData.stationGuide && !hit.userData.studentId && !hit.userData.toyId && !hit.userData.areaId) hit=hit.parent;
     return hit?.userData;
   }
 
@@ -548,7 +587,9 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     const target = press?.target;
     press = null;
     if (!tapped || !target) return;
-    if (target.guideId) onTalk(target.guideId);
+    if(target.toyId) play.playToy(target.toyId);
+    else if(target.studentId) play.greetStudent(target.studentId);
+    else if (target.guideId) onTalk(target.guideId);
     else if (target.stationGuide) {
       const duty=characters.duties.get(target.stationGuide);
       onTalk(duty.operator?.id || characters.actors.find(actor=>actor.duty===duty && !actor.visit)?.id || target.stationGuide);
