@@ -1728,7 +1728,7 @@
         ${diningHost.shortcuts ? `<div class="demo-role-list">
           ${Object.values(roles).flatMap(role => role.page === "vouchers"
             ? demo.staffAccounts.filter(a => a.role === "voucher-vendor").map(a => ({ ...role, accountId: a.id, name: a.name + " · " + role.name }))
-            : [role]).map(role => `<button class="demo-role" type="button" data-action="demo-login" data-account="${role.accountId}">
+            : [role]).map(role => `<button class="demo-role" type="button" data-action="demo-login" data-role-page="${role.page}" data-account="${role.accountId}">
             <span class="demo-role-icon">${icon(role.icon)}</span>
             <span><strong>${display(role.name)}</strong><small>${display(role.description)}</small></span>${icon("arrow")}
           </button>`).join("")}

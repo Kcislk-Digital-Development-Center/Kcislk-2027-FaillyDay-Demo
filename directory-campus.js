@@ -3,28 +3,29 @@ import {
   InstancedMesh, Line, LineBasicMaterial, Mesh, MeshLambertMaterial, Object3D, RingGeometry, Shape, SphereGeometry,
   Vector2, Vector3
 } from "three";
+import { posterInks } from "./assets/family-guides/poster-inks.js?v=1";
 
 // 以原場域圖的長寬比擴展可逛的校園，人物、攤車與桌面維持各自的尺寸。
 export const campusSize = { width: 254.8, depth: 186.4 };
 
 const palette = {
-  cream: 0xf6e7ca, stone: 0xc9b395, walls: 0xe8d6bb, roof: 0x748993,
-  window: 0x466070, paper: 0xfff5db, grass: 0x8ba476, grove: 0x638156,
-  road: 0x8b8c80, track: 0x6697a8, court: 0x587c9d, clay: 0xc97557,
-  ink: 0x70523e, red: 0xd45942, orange: 0xdd7148, gold: 0xe8b93b,
-  jade: 0x668f70, teal: 0x418e94, wood: 0x94694b
+  cream: posterInks.cream, stone: 0xc4aa8c, walls: 0xe9dbc1, roof: 0x83afad,
+  window: 0x41676b, paper: 0xfffcf1, grass: posterInks.leaf, grove: 0x699a80,
+  road: 0xaf9782, track: 0x87c1c0, court: 0x559fa5, clay: 0xd78b62,
+  ink: 0x674936, red: posterInks.coral, orange: posterInks.orange, gold: posterInks.gold,
+  jade: posterInks.leaf, teal: posterInks.aqua, wood: posterInks.brown
 };
 
 // 位置依原空拍場域圖描繪，建築高度及細節採導覽用的示意比例。
 const buildings = [
-  { outline: [[50.7, 21.9], [64.8, 10.6], [68, 10.7], [85.2, 38], [86.3, 44.1], [70.2, 56.3], [52.3, 34.7]], height: 7.2, roof: 0x8a999a },
-  { outline: [[17.2, 21], [30.6, 22.5], [34.4, 25], [32.8, 41], [22, 41.5], [15.2, 37.5], [14, 34], [15.6, 23]], height: 5.7, roof: 0x929ca1 },
-  { outline: [[14.2, 42.3], [33, 46], [31.8, 63.4], [28.2, 67.4], [12.1, 64.7], [10.8, 59.8]], height: 5.4, roof: 0x577284 },
-  { outline: [[35, 67.7], [43.3, 54.4], [48.6, 58.9], [50.5, 66], [57.6, 74.5], [54.5, 82], [48.7, 83.9]], height: 5.3, roof: 0x6d8792 },
-  { outline: [[44.4, 79.7], [53.7, 71.2], [63.5, 84], [60.1, 91.3], [54.8, 93.3]], height: 4.5, roof: 0x8c9a9c },
-  { outline: [[73.4, 60.2], [84.7, 48.9], [94.6, 58.3], [98, 65], [94.7, 74.6], [84.5, 80.7]], height: 4.8, roof: 0x9ba5a0 },
-  { outline: [[28.8, 0.8], [52.4, 0.8], [53.8, 9.7], [48.7, 13], [31, 11.8]], height: 4.4, roof: 0x809196 },
-  { outline: [[52.5, 0.8], [59.6, 0.8], [61.5, 9], [55.5, 13.1], [51.9, 8.5]], height: 3.9, roof: 0xacaaa4 }
+  { outline: [[50.7, 21.9], [64.8, 10.6], [68, 10.7], [85.2, 38], [86.3, 44.1], [70.2, 56.3], [52.3, 34.7]], height: 7.2, roof: 0x9dbcb6 },
+  { outline: [[17.2, 21], [30.6, 22.5], [34.4, 25], [32.8, 41], [22, 41.5], [15.2, 37.5], [14, 34], [15.6, 23]], height: 5.7, roof: 0xadc7c2 },
+  { outline: [[14.2, 42.3], [33, 46], [31.8, 63.4], [28.2, 67.4], [12.1, 64.7], [10.8, 59.8]], height: 5.4, roof: 0x689ca1 },
+  { outline: [[35, 67.7], [43.3, 54.4], [48.6, 58.9], [50.5, 66], [57.6, 74.5], [54.5, 82], [48.7, 83.9]], height: 5.3, roof: 0x81adad },
+  { outline: [[44.4, 79.7], [53.7, 71.2], [63.5, 84], [60.1, 91.3], [54.8, 93.3]], height: 4.5, roof: 0x99b6ac },
+  { outline: [[73.4, 60.2], [84.7, 48.9], [94.6, 58.3], [98, 65], [94.7, 74.6], [84.5, 80.7]], height: 4.8, roof: 0xa9c1b6 },
+  { outline: [[28.8, 0.8], [52.4, 0.8], [53.8, 9.7], [48.7, 13], [31, 11.8]], height: 4.4, roof: 0x83aaa9 },
+  { outline: [[52.5, 0.8], [59.6, 0.8], [61.5, 9], [55.5, 13.1], [51.9, 8.5]], height: 3.9, roof: 0xbfb295 }
 ];
 
 const trees = [
@@ -141,7 +142,7 @@ export function createCampus(centers) {
     const trunk = new InstancedMesh(new CylinderGeometry(.17, .25, 2.3, 6), getMaterial(palette.wood), trees.length);
     const crown = new InstancedMesh(new IcosahedronGeometry(1, 1), getMaterial(0xffffff), trees.length);
     const transform = new Object3D();
-    const leafColors = [0x638657, 0x799b5f, 0x4e7958, 0x8ba66b];
+    const leafColors = [0x73a285, posterInks.leaf, 0x59826a, 0x9eb989];
     for (const [index, [u, v]] of trees.entries()) {
       const scale = .76 + (index % 6) * .09;
       transform.position.copy(at(u, v, 1.05));
@@ -168,11 +169,11 @@ export function createCampus(centers) {
     [13.5, 68.2], [23.3, 71.9], [34.8, 76.4], [45.3, 84.4], [58.2, 100], [51.7, 100], [42.5, 88.8],
     [34, 81.5], [17.7, 74.6], [9, 73.2], [5.2, 68.6], [5.4, 64.3], [6.8, 58.5], [9.6, 38], [12.9, 24], [14.6, 11]], .02, .08, palette.road);
   prism([[29, 24.7], [46.8, 27], [52.1, 35.3], [49.8, 45.7], [33.7, 44]], .02, .1, palette.grass);
-  prism([[42, 52.8], [53.9, 40.5], [69.9, 55.9], [63.4, 62], [69.6, 72.9], [64.2, 78.6], [53.8, 66.7]], .02, .1, 0xa7ad79);
+  prism([[42, 52.8], [53.9, 40.5], [69.9, 55.9], [63.4, 62], [69.6, 72.9], [64.2, 78.6], [53.8, 66.7]], .02, .1, 0xa7c099);
   prism([[79.8, 20.4], [81.7, 14.6], [84.3, 12.4], [87.2, 11.7], [90.3, 12.4], [93.7, 15.3], [97.6, 21.3],
     [100, 28.2], [100, 57.1], [96.8, 55.9], [92.7, 50], [88.3, 41.5], [84.5, 33.6], [80.5, 27.1]], .03, .12, palette.track);
   prism([[86.3, 29.4], [93.6, 22.5], [100, 34.4], [100, 45.3], [96.55, 49.7]], .16, .04, palette.grass);
-  const lanePaint = new LineBasicMaterial({ color: 0xe8ecd7 });
+  const lanePaint = new LineBasicMaterial({ color: 0xf9f5e7 });
   for (const offset of [0, 1.2, 2.4]) {
     const lane = [[80.7 + offset * .45, 22.2 + offset], [82.4, 16.1 + offset], [84.9, 13.7 + offset],
       [87.3, 12.9 + offset], [90, 13.6 + offset], [93.1, 16.3 + offset], [96.7, 22.2 + offset], [99.8, 28.3 + offset]];
@@ -188,7 +189,7 @@ export function createCampus(centers) {
   gymRoof.position.copy(at(66.5, 31.6, 7.56));
   gymRoof.rotation.y = .72;
   gymRoof.scale.set(2,1,2);
-  for (const x of [-5.8, 0, 5.8]) landingSurfaces.push(box(gymRoof,x,.18,0,1.15,.36,11,0xaab8ba));
+  for (const x of [-5.8, 0, 5.8]) landingSurfaces.push(box(gymRoof,x,.18,0,1.15,.36,11,0xb5ceca));
   campus.add(gymRoof);
   court(36.2, 5.4, 4.83, 11.7, 6.6, -.06);
   court(46.6, 6.1, 4.83, 11.7, 6.6, -.06, palette.clay);
@@ -201,8 +202,8 @@ export function createCampus(centers) {
   panels.scale.set(2,1,2);
   for (const x of [-6.1, 0, 6.1]) {
     for (const z of [-3.2, 1.4]) {
-      landingSurfaces.push(box(panels,x,.04,z,5.6,.14,3.8,0x436479));
-      box(panels, x, .12, z, 5.6, .02, .1, 0xa7bcc2);
+      landingSurfaces.push(box(panels,x,.04,z,5.6,.14,3.8,0x436b73));
+      box(panels, x, .12, z, 5.6, .02, .1, 0xb0cbc9);
     }
   }
   campus.add(panels);

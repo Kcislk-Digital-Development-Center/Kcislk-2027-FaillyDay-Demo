@@ -2,6 +2,7 @@ import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshLambertMaterial,
   SphereGeometry
 } from "three";
+import { posterInks } from "./poster-inks.js?v=1";
 
 export const toyActions = [
   {id:"lantern",icon:"🏮",label:["點花燈","Lanterns"],title:["花燈架","Lantern arch"]},
@@ -17,7 +18,8 @@ const wishes=[
 ];
 
 export function createCampusToys(size) {
-  const group=new Group(), wood=0x926043,gold=0xe8b54a,red=0xc83f35,teal=0x377871;
+  const group=new Group(), teal=0x377778;
+  const {brown:wood, gold, coral:red} = posterInks;
   const box=new BoxGeometry(), round=new CylinderGeometry(1,1,1,16), orb=new SphereGeometry(1,16,12);
   const materials=new Map();
   function mat(color) {
@@ -46,7 +48,7 @@ export function createCampusToys(size) {
     piece(lantern,orb,gold,x,5.58,0,.3,.34,.3);
   }
   piece(lantern,box,wood,0,5.22,0,6.40,.24,.33);
-  const silk=new MeshLambertMaterial({color:0xc94838}), bright=new Color(0xff9b36), unlit=new Color(0xc94838);
+  const silk=new MeshLambertMaterial({color:red}), bright=new Color(posterInks.orange), unlit=new Color(red);
   for(const [i,x] of [-1.76,0,1.76].entries()) {
     const hanger=new Group();
     hanger.position.set(x,5.19,.04);lantern.add(hanger);shades.push(hanger);
@@ -66,7 +68,7 @@ export function createCampusToys(size) {
     const material=new MeshLambertMaterial({color,side:DoubleSide});
     return new Mesh(geometry,material);
   }
-  for(const [i,col] of [0xe3533f,0xf0b832,0x359b98,0x82a86c].entries()) {
+  for(const [i,col] of [red,gold,posterInks.aqua,posterInks.leaf].entries()) {
     const blade=new Group();blade.rotation.z=i*Math.PI/2;
     blade.add(facet([0,0,.13,2.02,.42,0,1.86,1.57,-.05],col),
       facet([0,0,.13,1.86,1.57,-.05,.82,.95,.50],new Color(col).multiplyScalar(.75)));

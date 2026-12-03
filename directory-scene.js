@@ -4,13 +4,13 @@ import {
   Scene, ShadowMaterial, Shape, ShapeGeometry, TOUCH, Vector2, Vector3, WebGLRenderer
 } from "three";
 import { OrbitControls } from "./vendor/three/OrbitControls.js";
-import { campusSize, createCampus } from "./directory-campus.js?v=7";
-import { createFestivalDecorations } from "./directory-festival.js?v=5";
-import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=3";
+import { campusSize, createCampus } from "./directory-campus.js?v=8";
+import { createFestivalDecorations } from "./directory-festival.js?v=6";
+import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=4";
 import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=11";
 import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=1";
-import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=3";
-import { bindCampusPlay } from "./assets/family-guides/campus-play.js?v=4";
+import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=4";
+import { bindCampusPlay } from "./assets/family-guides/campus-play.js?v=5";
 import { choosePropView } from "./assets/family-guides/prop-view.js?v=1";
 import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=5";
 import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=3";
@@ -25,7 +25,7 @@ const overheadOffset = new Vector3(0, 150, .015);
 const decorationFrameInterval = 1000 / 30;
 
 function addLighting(scene) {
-  const sun = new DirectionalLight(0xfff2d9, 2.2);
+  const sun = new DirectionalLight(0xfffaf1, 2.12);
   sun.position.set(-53, 92, 44);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -37,7 +37,7 @@ function addLighting(scene) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -3.16;
   ground.receiveShadow = true;
-  scene.add(new HemisphereLight(0xfff8e1, 0xa69fa4, 1.72), sun, ground);
+  scene.add(new HemisphereLight(0xf4fbfa, 0xb7a99c, 1.65), sun, ground);
 }
 
 function createRegionGuides(centers) {
@@ -46,7 +46,7 @@ function createRegionGuides(centers) {
   for (const [id, { outline }] of centers) {
     // 原圖的主舞台矩形是標題底色，俯視時以舞台地標定位。
     if (id === "stage") continue;
-    const color = ["expo", "market", "club"].includes(id) ? 0xb37e11 : 0x2c759c;
+    const color = ["expo", "market", "club"].includes(id) ? 0xb58a24 : 0x39878c;
     const vertices = outline.map(([u, v]) => new Vector2((u - .5) * campusSize.width, (.5 - v) * campusSize.depth));
     const area = new Mesh(new ShapeGeometry(new Shape(vertices)),
       new MeshBasicMaterial({ color, transparent: true, opacity: .19, depthTest: false, depthWrite: false }));

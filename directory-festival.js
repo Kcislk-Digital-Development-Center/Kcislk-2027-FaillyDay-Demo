@@ -3,23 +3,24 @@ import {
   Group, InstancedMesh, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D,
   RingGeometry, Shape, ShapeGeometry, SphereGeometry, Vector3
 } from "three";
+import { posterInks } from "./assets/family-guides/poster-inks.js?v=1";
 
 export function createFestivalDecorations({ width, depth }) {
   const group = new Group();
   const movingLanterns = [];
   const movingFlags = [];
   const material = (color, options) => new MeshLambertMaterial({ color, ...options });
-  const red = material(0xd9533b);
-  const orange = material(0xe27249);
-  const gold = material(0xeec344);
-  const cream = material(0xfff2d9);
-  const jade = material(0x6d9e7d);
-  const brown = material(0x805e43);
-  const wood = material(0x995b3a);
-  const glow = material(0xe82c26, { emissive: 0xf65524, emissiveIntensity: .21 });
-  const blossom = [material(0xe76d87), material(0xf895a0), material(0xffbab1)];
-  const paper = [red, gold, jade, orange, cream];
-  const rope = new LineBasicMaterial({ color: 0x906045 });
+  const red = material(posterInks.coral);
+  const orange = material(posterInks.orange);
+  const gold = material(posterInks.gold);
+  const cream = material(posterInks.cream);
+  const jade = material(posterInks.leaf);
+  const brown = material(0x76513a);
+  const wood = material(posterInks.brown);
+  const glow = material(posterInks.coral, { emissive: 0xc34d31, emissiveIntensity: .21 });
+  const blossom = [material(0xd96954), material(0xeb9275), material(0xf5bc9a)];
+  const paper = [red, gold, material(posterInks.aqua), jade, cream];
+  const rope = new LineBasicMaterial({ color: posterInks.brown });
   const cube = new BoxGeometry();
   const column = new CylinderGeometry(1, 1, 1, 12);
   const lanternShape = new SphereGeometry(1, 10, 12);
@@ -167,13 +168,13 @@ export function createFestivalDecorations({ width, depth }) {
   }));
   const petals = new InstancedMesh(new CircleGeometry(.61, 4),
     new MeshBasicMaterial({ color: 0xffffff, side: DoubleSide, transparent: true, opacity: .76, depthWrite: false }), petalPositions.length);
-  const petalColors = [0xffbd4b, 0xef603a, 0xf2a1a0, 0xffd37b].map(color => new Color(color));
+  const petalColors = [posterInks.gold, posterInks.coral, posterInks.aqua, posterInks.orange].map(color => new Color(color));
   for (let i = 0; i < petalPositions.length; i++) petals.setColorAt(i, petalColors[i % petalColors.length]);
   petals.frustumCulled = false;
   const petal = new Object3D();
 
   const halo = new Mesh(new RingGeometry(5.03, 5.47, 48),
-    new MeshBasicMaterial({ color: 0xffa519, transparent: true, opacity: .86, depthWrite: false }));
+    new MeshBasicMaterial({ color: posterInks.gold, transparent: true, opacity: .86, depthWrite: false }));
   halo.rotation.x = -Math.PI / 2;
   halo.visible = false;
   group.add(petals, halo);

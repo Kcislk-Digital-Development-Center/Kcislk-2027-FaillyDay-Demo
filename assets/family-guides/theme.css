@@ -1,41 +1,55 @@
 /* 與定稿海報共用的花磚、紙色與印刷色。 */
 .site-header {
+  background: var(--print-aqua);
   border-top-width: 5px;
   border-image: linear-gradient(90deg,var(--print-aqua) 0 26%,var(--print-gold) 26% 42%,var(--print-leaf) 42% 59%,var(--print-brown) 59% 74%,var(--print-coral) 74%) 1;
 }
+.header-row { border-bottom-color: #669da0; }
+.site-header .brand, .site-header .brand small, .primary-nav a, .primary-nav a svg { color: var(--primary-hover); }
+.primary-nav a[aria-current="page"]::after { background: var(--brown-ink); height: 3px; }
+.site-header .account-button { background: var(--surface); }
+.site-header .account-button:hover { background: var(--primary-soft); }
+.site-header :focus-visible { outline-color: var(--primary-hover); }
 .brand-mark { padding: 4px; background: var(--surface); border: 1px solid var(--line); }
 .brand-mark img { width: 100%; height: 100%; object-fit: contain; }
 .festival-hero {
   position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr;
-  border: 1px solid var(--line-strong); border-radius: 5px; background: #fbf5e2;
+  border: 1px solid var(--line-strong); border-radius: 5px; background: var(--hero);
 }
 .festival-hero-copy {
-  position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+  position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
   padding: clamp(28px,4.3vw,70px); min-width: 0;
+}
+.festival-hero-copy::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 0 auto auto; width: clamp(46px,7vw,96px); height: clamp(30px,4.8vw,65px);
+  background: repeating-linear-gradient(135deg,var(--print-aqua) 0 6px,var(--hero) 6px 13px);
+  clip-path: polygon(0 0,100% 0,100% 100%,55% 100%); pointer-events: none;
 }
 .festival-hero-copy::after {
   content: ""; position: absolute; inset: auto 0 0; height: 12px;
-  background: repeating-conic-gradient(from 90deg,var(--print-aqua) 0 25%,transparent 0 50%) 0 0 / 25px 24px;
+  background: repeating-conic-gradient(var(--print-aqua) 0 25%,var(--print-cream) 0 50%) 0 0 / 25px 12px;
 }
 .festival-print-label,.festival-login-title > span {
-  font: 850 clamp(.7rem,.95vw,.96rem)/1.2 Nunito,var(--sans); color: var(--print-brown); letter-spacing: .17em;
+  display: inline-block; width: fit-content; align-self: start; padding: .37em .8em;
+  background: var(--brown-ink); border-inline: 4px double var(--surface); color: var(--on-color);
+  font: 850 clamp(.7rem,.95vw,.96rem)/1.2 Nunito,var(--sans); letter-spacing: .15em;
 }
 .festival-hero h1 { margin: .16em 0 .1em; font: 900 clamp(42px,5.6vw,88px)/1.17 var(--display-font); letter-spacing: .005em; }
 .festival-title { display: inline-flex; white-space: nowrap; }
 .festival-title > span { display: inline-block; color: var(--title-ink); }
-.festival-title > span:nth-child(1) { --title-ink: #b84631; }
-.festival-title > span:nth-child(2) { --title-ink: #aa5924; }
-.festival-title > span:nth-child(3) { --title-ink: #926c0e; }
-.festival-title > span:nth-child(4) { --title-ink: #4b774f; }
-.festival-title > span:nth-child(5) { --title-ink: #227784; }
+.festival-title > span:nth-child(1) { --title-ink: #ce4930; }
+.festival-title > span:nth-child(2) { --title-ink: #ac5824; }
+.festival-title > span:nth-child(3) { --title-ink: #916b0d; }
+.festival-title > span:nth-child(4) { --title-ink: #4c784f; }
+.festival-title > span:nth-child(5) { --title-ink: #237478; }
 html[lang="en"] .festival-hero h1 { font-size: clamp(32px,4.05vw,65px); letter-spacing: -.035em; }
 .festival-invitation { color: var(--ink); font: 700 clamp(1rem,1.47vw,1.45rem)/1.5 var(--display-font); }
 .festival-dateline { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: clamp(12px,1.6vw,24px) 0; color: var(--muted); font: 700 .9rem/1.35 var(--sans); }
 .festival-dateline > * { display: inline-flex; align-items: center; gap: 6px; }
 .festival-dateline svg { width: 16px; height: 16px; color: var(--primary); }
 .guide-primary,.guide-destination { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 800 .95rem/1.3 var(--display-font); }
-.guide-primary { min-height: 44px; padding: 9px 17px; background: var(--primary); color: var(--on-color); border-radius: 5px; box-shadow: 3px 3px 0 #8eb8a2; }
-.guide-primary:hover { background: var(--primary-hover); }
+.guide-primary { min-height: 44px; padding: 9px 17px; background: var(--coral-ink); color: var(--on-color); border-radius: 5px; box-shadow: 3px 3px 0 var(--print-orange); }
+.guide-primary:hover { background: var(--coral-deep); }
 .guide-primary svg,.guide-destination svg { width: 16px; height: 16px; }
 .festival-poster-frame { margin: 0; align-self: center; min-width: 0; background: var(--page); }
 .festival-poster { display: block; width: 100%; height: auto; object-fit: contain; }
@@ -60,19 +74,19 @@ html[lang="en"] .festival-hero h1 { font-size: clamp(32px,4.05vw,65px); letter-s
 .guide-choice strong { font: 800 clamp(.87rem,1.23vw,1.15rem)/1.2 var(--display-font); }
 .guide-choice small { margin-top: 2px; color: var(--muted); font-size: .76rem; line-height: 1.2; }
 .guide-choice:hover,.guide-choice:focus-visible { border-color: var(--primary); }
-.guide-choice[aria-pressed="true"] { border-color: var(--primary); color: var(--primary-hover); background: #e0efdf; box-shadow: inset 0 -3px var(--primary); }
-.guide-portrait { display: block; overflow: hidden; background: #deede5; }
+.guide-choice[aria-pressed="true"] { border-color: var(--primary); color: var(--primary-hover); background: var(--primary-soft); box-shadow: inset 0 -3px var(--primary); }
+.guide-portrait { display: block; overflow: hidden; background: var(--green-soft); }
 .guide-choice .guide-portrait { width: clamp(37px,3.4vw,53px); height: clamp(37px,3.4vw,53px); border-radius: 50%; flex: none; }
 .guide-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
 .portrait-aqua img { object-position: 50% 8%; }
-.portrait-elementary { background: #f2dfa5; }
-.portrait-secondary { background: #cde5e3; }
+.portrait-elementary { background: var(--gold-soft); }
+.portrait-secondary { background: var(--blue-soft); }
 .portrait-elementary img, .portrait-secondary img { object-position: center top; }
 .guide-exchange {
   display: grid; grid-template-columns: clamp(120px,15vw,210px) minmax(0,1fr); border: 1px solid var(--line);
   margin-top: 9px; overflow: hidden; border-radius: 6px; background: var(--surface);
 }
-.guide-figure { display: grid; min-height: 150px; max-height: 230px; overflow: hidden; background: #e3efdf; }
+.guide-figure { display: grid; min-height: 150px; max-height: 230px; overflow: hidden; background: var(--green-soft); }
 .guide-figure .guide-portrait { height: 100%; min-height: 0; }
 .guide-figure img { width: 100%; height: 100%; object-fit: cover; }
 .guide-figure :is(.portrait-elementary,.portrait-secondary) img { object-fit: contain; }
@@ -85,8 +99,8 @@ html[lang="en"] .festival-hero h1 { font-size: clamp(32px,4.05vw,65px); letter-s
 .guide-destination { min-height: 34px; color: var(--primary); text-decoration: underline; text-underline-offset: .23em; }
 .guide-questions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
 .guide-questions button {
-  min-height: 37px; padding: 5px 12px; border: 1px solid #b5c7b8; border-radius: 20px;
-  background: #edf3e8; color: var(--green-dark); font-size: .86rem; font-weight: 700;
+  min-height: 37px; padding: 5px 12px; border: 1px solid var(--green-line); border-radius: 20px;
+  background: var(--green-soft); color: var(--green-dark); font-size: .86rem; font-weight: 700;
 }
 .guide-questions button:hover,.guide-questions button[aria-pressed="true"] { color: var(--on-color); border-color: var(--primary); background: var(--primary); }
 .guide-map-cast { margin: 12px 0; }
@@ -179,7 +193,7 @@ html[lang="en"] .festival-hero h1 { font-size: clamp(32px,4.05vw,65px); letter-s
   .guide-tour-card.near-top { top: 50px; }
 }
 .directory-map:is([data-map-mode="depth"],[data-map-mode="top"]) .directory-map-stage {
-  background: radial-gradient(circle,#8dbbb75e 1px,transparent 1.3px) 0 0 / 16px 16px,linear-gradient(135deg,#edf2df,#f9f3e0 65%,#dfeddf);
+  background: radial-gradient(circle,#347a7d40 1px,transparent 1.3px) 0 0 / 16px 16px,linear-gradient(135deg,var(--blue-soft),var(--print-cream) 70%,var(--green-soft));
   border-color: var(--line);
 }
 .directory-effects[aria-pressed="true"] { border-color: var(--green-line); background: var(--green-soft); color: var(--primary); }
@@ -188,7 +202,8 @@ html[lang="en"] .festival-hero h1 { font-size: clamp(32px,4.05vw,65px); letter-s
 html[lang="en"] .login-branding .festival-login-title p { font-size: clamp(28px,3.5vw,50px); }
 .login-branding { grid-template-rows: auto auto 1fr; align-content: start; }
 .login-visual { display: grid; align-items: center; border-top: 0; background: var(--hero); }
-.festival-login-title,.demo-join,.login-card { background-color: var(--surface); }
+.demo-join,.login-card { background-color: var(--surface); }
+.festival-login-title { background-color: var(--hero); border-block-end: 5px solid var(--print-aqua); }
 .login-panel { border-radius: 7px; }
 @keyframes guide-title-wave { 0%,76%,100% { transform: translateY(0); } 85% { transform: translateY(-.055em); } }
 @keyframes guide-enter { from { opacity: .35; transform: translateY(3px); } to { opacity: 1; transform: none; } }

@@ -1,5 +1,6 @@
 import { BoxGeometry, ConeGeometry, CylinderGeometry, Group, InstancedMesh, Matrix4, MeshLambertMaterial,
   Object3D, SphereGeometry, Color } from "three";
+import { posterInks } from "./poster-inks.js?v=1";
 
 // 以原圖百分比落點配置可辨識的攤車、桌椅與器材；同一種幾何一起繪製，手機也不用逐件送出。
 export function createCampusDetails(size) {
@@ -9,7 +10,8 @@ export function createCampusDetails(size) {
     ball:new SphereGeometry(1,14,10), cone:new ConeGeometry(1,1,12)
   };
   const batches={box:[],cylinder:[],ball:[],cone:[]};
-  const ink=0x4c504d, wood=0x956e50, cream=0xffedc8, aqua=0x62b8b4, coral=0xdb6345, gold=0xe8b54c, leaf=0x71906e;
+  const { brown: wood, cream, aqua, coral, gold, leaf } = posterInks;
+  const ink=0x484a40;
 
   function site(u,v,yaw,floor=.14) {
     anchor.position.set((u/100-.5)*size.width,floor,(v/100-.5)*size.depth);
