@@ -8,7 +8,22 @@
   const diningHost = window.FamilyDayDining;
   const guides = window.FamilyDayGuides;
   let homeStage = null;
-  const { zones: directory, mapRegions } = window.FamilyDayDirectory;
+  const { zones: directory, mapRegions: sourceRegions } = window.FamilyDayDirectory;
+  const guideWalkRoot = document.getElementById("guide-walk");
+  // 分享網址可能暫存舊 HTML。保留語言與所在頁面，最多重新載入一次。
+  if (!guideWalkRoot || !window.FamilyDayGuideWalk || !sourceRegions[0]?.[4]?.narrowLabel) {
+    const url = new URL(location.href);
+    if (url.searchParams.get("layout") !== "site-plan-1") {
+      url.searchParams.set("layout", "site-plan-1");
+      location.replace(url.href);
+      return;
+    }
+  }
+  const mapRegions = sourceRegions.map(region => {
+    if (region[4]) return region;
+    const [id, polygon, label, outline] = region;
+    return [id, polygon, label, outline, { label, narrowLabel: label }];
+  });
   const directoryById = new Map(directory.map(zone => [zone.id, zone]));
   const directoryByLocation = new Map(directory.map(zone => [zone.location, zone]));
   const eventDate = "2027-01-23";
@@ -1601,7 +1616,7 @@
     homeStage = null;
     stopQrCamera();
     const page = currentPage();
-    if (page !== "home") guideWalk.setPage(isFamily() && familyPages.has(page) ? page : "");
+    if (page !== "home") guideWalk?.setPage(isFamily() && familyPages.has(page) ? page : "");
     if (page !== "directory" && directoryMap) {
       directoryMap.destroy();
       directoryMap = null;
@@ -1656,7 +1671,7 @@
     if (page === "home") {
       const section = main.querySelector("[data-home-guides]");
       homeStage = window.FamilyDayPlaza.mount(section, festivalMotion, dialog, () => guideContext(readState()));
-      guideWalk.setPage(page, section);
+      guideWalk?.setPage(page, section);
     }
     syncQrCamera();
     if (page === "schedule") updateTimetableLine();
@@ -2611,7 +2626,7 @@
     }
   }
 
-  const guideWalk = window.FamilyDayGuideWalk.create(document.getElementById("guide-walk"), festivalMotion, icon, guides);
+  const guideWalk = guideWalkRoot && window.FamilyDayGuideWalk?.create(guideWalkRoot, festivalMotion, icon, guides);
   renderHeaderLanguage();
   languagePicker.addEventListener("click", event => {
     const button = event.target.closest("[data-language]");
