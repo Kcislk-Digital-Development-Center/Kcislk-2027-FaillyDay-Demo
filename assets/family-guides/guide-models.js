@@ -2,7 +2,7 @@ import {
   BoxGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, LatheGeometry, MathUtils, Mesh, MeshStandardMaterial, QuadraticBezierCurve3, Shape, SphereGeometry, TubeGeometry, Vector2, Vector3
 } from "three";
 import { addPrincipalHair } from "./principal-hair.js?v=3";
-import { addElementaryFace } from "./elementary-face.js?v=3";
+import { addElementaryFace } from "./elementary-face.js?v=4";
 
 // 首頁和校園地圖共用同一套公仔幾何、衣著與隨身道具。
 export function createGuideModels() {
@@ -54,7 +54,7 @@ export function createGuideModels() {
     return lips;
   }
 
-  function mascot(parent, green) {
+  function mascot(parent, green, trackEye) {
     if (green) {
       plate(parent, 0x81a674, [[-1.65,.22],[-2.04,.78],[-1.68,1.35],[-2,2],[-1.97,2.64],[-1.38,3.04],[-1.02,3.49],[-.38,3.31],[.26,3.7],[.83,3.26],[1.47,3.23],[1.67,2.65],[2.04,2.26],[1.78,1.61],[1.94,.91],[1.56,.52],[1.25,.08],[.61,.21],[.12,-.02],[-.52,.25],[-1.1,.08]], .78, 0, .19, -.4);
     } else {
@@ -63,7 +63,9 @@ export function createGuideModels() {
     const face = green ? .5 : .86;
     for (const [x,y] of [[-.65,2.76],[.12,3.02]]) {
       oval(parent, cream, x, y, face, .42, .44, .24);
-      oval(parent, green ? ink : 0x4f9099, x-.04, y-.04, face+.22, .19, .19, .07);
+      const pupil = oval(parent, green ? ink : 0x4f9099, x-.04, y-.04, face+.22, .19, .19, .07);
+      trackEye?.(pupil, .18, .17, (px, py) =>
+        face + .222 * Math.sqrt(1 - ((px - x) / .42) ** 2 - ((py - y) / .44) ** 2));
     }
     const lips = mouthAt(parent, green ? 2.23 : 2.08);
     if (green) {
@@ -123,7 +125,7 @@ export function createGuideModels() {
     return skirt;
   }
 
-  function principal(parent, elementary) {
+  function principal(parent, elementary, trackEye) {
     const jacket = elementary ? 0x575965 : 0x2d4059;
     const legSpacing=elementary ? .33 : .43;
     const legs = [-legSpacing,legSpacing].map(x => {
@@ -149,7 +151,7 @@ export function createGuideModels() {
     oval(parent,jacket,1.03,1.67,.33,.22,.22,.33).rotation.x=-.22;
     const keepsake = principalKeepsake(parent, elementary);
     const lips = mouthAt(parent, elementary ? 2.67 : 2.77);
-    if (elementary) addElementaryFace(parent,skin,oval,lips);
+    if (elementary) addElementaryFace(parent,skin,oval,lips,trackEye);
     else {
       oval(parent,skin,0,3.04,.07,1.03,1.045,.83);
       for (const side of [-1,1]) {
@@ -158,7 +160,20 @@ export function createGuideModels() {
         stroke(parent,0x525050,[[side*.21,3.40,.865],[side*.40,3.50,.825],[side*.61,3.39,.735]],.043);
       }
       oval(parent,0xe1a57e,0,2.99,.892,.15,.19,.145);
-      for (const x of [-.4,.4]) oval(parent,ink,x,3.13,.88,.11,.12,.055);
+      for (const x of [-.4,.4]) {
+        if (trackEye) {
+          // 眼白與瞳孔都留在鏡框內，讓投影時也看得出視線方向。
+          const socket = new Group();
+          socket.position.set(x, 3.13, .855);
+          socket.rotation.y = Math.sign(x) * .30;
+          parent.add(socket);
+          oval(socket, cream, 0, 0, 0, .20, .15, .065);
+          const pupil = oval(socket, ink, 0, 0, .06, .087, .086, .035);
+          trackEye(pupil, .10, .055);
+        } else {
+          oval(parent,ink,x,3.13,.88,.11,.12,.055);
+        }
+      }
       stroke(lips,ink,[[-.25,2.78,.89],[0,2.53,.92],[.28,2.79,.88]],.045);
     }
     addPrincipalHair(parent,elementary);
@@ -183,12 +198,12 @@ export function createGuideModels() {
     return { legs, rightArm, keepsake, skirt };
   }
 
-  function addFigure(parent, id) {
+  function addFigure(parent, id, trackEye) {
     if (id === "green" || id === "aqua") {
-      mascot(parent, id === "green");
+      mascot(parent, id === "green", trackEye);
       return null;
     }
-    return principal(parent, id === "elementary");
+    return principal(parent, id === "elementary", trackEye);
   }
 
   return { addFigure, solid, oval, stroke, disk, block, skin };

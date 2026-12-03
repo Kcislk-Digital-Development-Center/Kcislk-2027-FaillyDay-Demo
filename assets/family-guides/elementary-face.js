@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Float32BufferAttribute, MathUtils,
+  BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Float32BufferAttribute, Group, MathUtils,
   Mesh, MeshStandardMaterial, SphereGeometry, TubeGeometry, Vector3
 } from "three";
 
@@ -20,7 +20,7 @@ function faceDepth(x,y) {
 }
 
 // 五官全由曲面與曲線構成；顴骨、眼窩與鼻樑直接塑入頭型，轉到側面仍有輪廓。
-export function addElementaryFace(parent,skin,oval,lips = parent) {
+export function addElementaryFace(parent,skin,oval,lips = parent,trackEye) {
   const head=new SphereGeometry(1,48,40);
   const position=head.attributes.position,source=new Vector3(),colors=[];
   const base=new Color(skin),cheek=new Color(0xe49e8a),shade=new Color();
@@ -63,9 +63,13 @@ export function addElementaryFace(parent,skin,oval,lips = parent) {
     }
     band(0xfff1db,eye,.018,.037);
     const x=side*.348,y=3.253,z=faceDepth(x,y)+.052;
-    oval(parent,0x634339,x,y,z,.092,.086,.028);
-    oval(parent,0x36292a,x,y,z+.018,.058,.065,.023);
-    oval(parent,0xfff1d8,x-.023,y+.032,z+.039,.018,.017,.010);
+    const iris=new Group();
+    iris.position.set(x,y,z);
+    parent.add(iris);
+    oval(iris,0x634339,0,0,0,.092,.086,.028);
+    oval(iris,0x36292a,0,0,.018,.058,.065,.023);
+    oval(iris,0xfff1d8,-.023,.032,.039,.018,.017,.010);
+    trackEye?.(iris,.088,.023,(px,py)=>faceDepth(px,py)+.052);
     const lid=Array.from({length:13},(_,i)=>{
       const [x,,y]=eye(i/12);return new Vector3(x,y,faceDepth(x,y)+.029);
     });

@@ -166,7 +166,7 @@
       paintCast();
       if (onScreen && !requested) {
         requested = true;
-        import("./home-scene.js?v=2").then(({ createHomeScene }) => {
+        import("./home-scene.js?v=3").then(({ createHomeScene }) => {
           if (lifetime.signal.aborted) return;
           scene = createHomeScene(plaza);
           scene?.setState(visible() && motion.enabled, currentCue());

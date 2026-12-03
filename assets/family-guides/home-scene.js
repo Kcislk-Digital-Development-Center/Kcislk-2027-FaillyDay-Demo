@@ -1,5 +1,5 @@
-import { DirectionalLight, Group, HemisphereLight, OrthographicCamera, Scene, WebGLRenderer } from "three";
-import { createGuideModels } from "./guide-models.js?v=2";
+import { DirectionalLight, Group, HemisphereLight, OrthographicCamera, Scene, Vector2, Vector3, WebGLRenderer } from "three";
+import { createGuideModels } from "./guide-models.js?v=3";
 
 const restingAngles = { green: .24, elementary: .16, secondary: -.13, aqua: -.24 };
 
@@ -28,7 +28,13 @@ export function createHomeScene(plaza) {
     const id = socket.dataset.guideSocket;
     const anchor = new Group();
     const body = new Group();
-    const rig = models.addFigure(body, id);
+    const eyes = [], eyeCenter = new Vector3();
+    const rig = models.addFigure(body, id, (pupil, travelX, travelY, depthAt) => {
+      pupil.name = "guide-pupil";
+      eyes.push({ pupil, rest: pupil.position.clone(), travelX, travelY, depthAt });
+      eyeCenter.add(body.worldToLocal(pupil.getWorldPosition(new Vector3())));
+    });
+    eyeCenter.divideScalar(eyes.length);
     let shoulder;
     if (rig) {
       // 問候時以肩膀為軸抬手，左手仍提著燈籠或導覽手冊。
@@ -41,7 +47,8 @@ export function createHomeScene(plaza) {
     body.rotation.order = "YXZ";
     scene.add(anchor);
     anchor.add(body);
-    return { id, socket, body, anchor, shoulder, rig, mouth: body.getObjectByName("guide-mouth"), angle: restingAngles[id], attention: 0 };
+    return { id, socket, body, anchor, shoulder, rig, eyes, eyeCenter, gaze: new Vector2(),
+      mouth: body.getObjectByName("guide-mouth"), angle: restingAngles[id], attention: 0 };
   });
 
   const byId = new Map(figures.map(figure => [figure.id, figure]));
@@ -49,9 +56,31 @@ export function createHomeScene(plaza) {
   let frame = 0, last = 0, elapsed = 0, disposed = false;
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
+  const cursor = new Vector2(), stageCursor = new Vector2(), targetGaze = new Vector2(), eyeWorld = new Vector3();
+  let tracking = false;
+  // 以每位角色雙眼的實際位置對準游標，轉身、捲動及手機換排後仍各自看向同一點。
+  function aimEyes(figure, blend) {
+    targetGaze.set(0, 0);
+    if (tracking) {
+      figure.body.localToWorld(eyeWorld.copy(figure.eyeCenter));
+      targetGaze.set(stageCursor.x - eyeWorld.x, stageCursor.y - eyeWorld.y);
+      targetGaze.divideScalar(Math.hypot(targetGaze.x, targetGaze.y, figure.anchor.scale.x * 1.4));
+    }
+    figure.gaze.lerp(targetGaze, blend);
+    for (const { pupil, rest, travelX, travelY, depthAt } of figure.eyes) {
+      const x = rest.x + figure.gaze.x * travelX, y = rest.y + figure.gaze.y * travelY;
+      pupil.position.set(x, y, depthAt ? depthAt(x, y) : rest.z);
+    }
+  }
+
   function draw(dt) {
     if (disposed || gl.isContextLost()) return;
     elapsed += dt;
+    if (tracking) {
+      const box = canvas.getBoundingClientRect();
+      stageCursor.set(cursor.x - box.left - box.width / 2, box.top + box.height / 2 - cursor.y);
+    }
+    const gazeBlend = dt ? 1 - Math.exp(-14 * dt) : 1;
     const lead = byId.get(speaker), companion = byId.get(partner);
     figures.forEach((figure, index) => {
       const { id, body, rig, shoulder, mouth } = figure;
@@ -83,6 +112,7 @@ export function createHomeScene(plaza) {
       } else {
         body.scale.set(1 - .012 * beat, 1 + .022 * beat + (listening ? nod * .013 : 0), 1);
       }
+      aimEyes(figure, gazeBlend);
     });
     renderer.render(scene, camera);
     plaza.dataset.figures = "live";
@@ -124,6 +154,7 @@ export function createHomeScene(plaza) {
     partner = cue.partner;
     delivering = cue.speaking;
     if (!running || gl.isContextLost()) {
+      tracking = false;
       cancelAnimationFrame(frame);
       frame = 0;
       last = 0;
@@ -133,6 +164,15 @@ export function createHomeScene(plaza) {
     }
   }
   const pointedGuide = element => element?.closest?.("[data-action='guide-home']")?.dataset.guide || "";
+  const clearGaze = () => { tracking = false; };
+  window.addEventListener("pointermove", event => {
+    tracking = running && event.pointerType === "mouse";
+    if (tracking) cursor.set(event.clientX, event.clientY);
+  }, { ...options, passive: true });
+  window.addEventListener("pointerdown", event => { if (event.pointerType !== "mouse") clearGaze(); }, options);
+  window.addEventListener("pointerout", event => { if (!event.relatedTarget) clearGaze(); }, options);
+  window.addEventListener("pointercancel", clearGaze, options);
+  window.addEventListener("blur", clearGaze, options);
   plaza.addEventListener("pointerover", event => { if (event.pointerType !== "touch") pointed = pointedGuide(event.target); }, options);
   plaza.addEventListener("pointerleave", () => { pointed = ""; }, options);
   plaza.addEventListener("focusin", event => { pointed = pointedGuide(event.target); }, options);
