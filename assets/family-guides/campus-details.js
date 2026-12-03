@@ -109,18 +109,18 @@ export function createCampusDetails(size) {
     ball(gold,2.87,1.0,.34,.62,.33,.62);
   }
 
-  truck(47.8,56.9,-.48,coral);
-  truck(59.1,50.5,-.65,aqua);
+  truck(48.8,50.9,-.48,coral);
+  truck(58.1,53.5,-.65,aqua);
   tea(59.8,65.9,.12,.24);
-  tea(55.6,79.3,-.23,4.95);
-  picnic(53.0,66.3,-.55,gold);
-  picnic(58.4,71.3,-.35,aqua);
+  tea(57.6,79.3,-.23,4.95);
+  picnic(54.0,57.7,-.55,gold);
+  picnic(61.4,71.3,-.35,aqua);
   picnic(42.3,39.8,-.15,cream);
   craftTable(44.2,31.0,-.28,.22);
   craftTable(69.6,33.9,.55,7.58);
   produce(43.6,65.0,-.45,5.68);
   quietCorner(25.6,55.0,-.16,5.76);
-  site(84.5,27.2,-.43);bench(0,0);bench(0,2.4);
+  site(87.5,27.2,-.43);bench(0,0);bench(0,2.4);
 
   const material=new MeshLambertMaterial({color:0xffffff}), tint=new Color();
   for(const [key,instances] of Object.entries(batches)){

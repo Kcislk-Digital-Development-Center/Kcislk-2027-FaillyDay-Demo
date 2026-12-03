@@ -1,4 +1,4 @@
-import { MathUtils, Plane, Raycaster, Vector2, Vector3 } from "three";
+import { MathUtils, Raycaster, Vector2, Vector3 } from "three";
 
 // 角色抓取和地圖平移共用畫布，只有從角色起手的指標才由這裡接手。
 export function bindGuideDrag(view, { camera, characters, controls, pick, tour, onTalk, onPlace, onStand, onLift, redraw, signal }) {
@@ -51,7 +51,7 @@ export function bindGuideDrag(view, { camera, characters, controls, pick, tour, 
   }
 
   const ray = new Raycaster(), pointer = new Vector2();
-  const floor = new Plane(new Vector3(0, 1, 0), 0), ground = new Vector3();
+  const carried=new Vector3();
   let gesture = null, messageTimer = 0, hover = "";
   function project() {
     if (!gesture?.lifted) return;
@@ -85,7 +85,7 @@ export function bindGuideDrag(view, { camera, characters, controls, pick, tour, 
     pointer.set((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2);
     ray.setFromCamera(pointer, camera);
   }
-  function destination(x, y) {
+  function destination(x,y,surface) {
     const target = document.elementFromPoint(x, y);
     if (!target || !view.contains(target)) return null;
     const station=target.closest("[data-drop-station]");
@@ -95,10 +95,10 @@ export function bindGuideDrag(view, { camera, characters, controls, pick, tour, 
     if (target.closest(".guide-drop-tray,.guide-tour-card")) return null;
     setRay(x,y);
     const label=target.closest("[data-model-label]");
-    if (label) return tour.targetAt(ray,label.dataset.mapArea);
+    if (label) return tour.targetAt(ray,label.dataset.mapArea,surface);
     let object=ray.intersectObjects(stations,true)[0]?.object;
     while (object && !object.userData.stationGuide) object=object.parent;
-    return object ? {station:object.userData.stationGuide} : tour.targetAt(ray);
+    return object ? {station:object.userData.stationGuide} : tour.targetAt(ray,"",surface);
   }
   function moveToken(x, y) {
     const rect = view.getBoundingClientRect();
@@ -111,10 +111,14 @@ export function bindGuideDrag(view, { camera, characters, controls, pick, tour, 
     const actor = characters.lift(gesture.id);
     if (!actor) return;
     gesture.lifted = true;
-    gesture.start.copy(actor.root.position);
-    floor.constant = -actor.root.position.y;
-    setRay(gesture.x, gesture.y);
-    if (!ray.ray.intersectPlane(floor, gesture.origin)) gesture.origin.copy(gesture.start);
+    gesture.radius=actor.carryRadius;
+    const rect=canvas.getBoundingClientRect();
+    const feet=carried.copy(actor.root.position).project(camera);
+    gesture.offsetX=rect.left+(feet.x+1)*rect.width/2-gesture.x;
+    gesture.offsetY=rect.top+(1-feet.y)*rect.height/2-gesture.y;
+    carried.copy(actor.root.position);
+    carried.y=tour.carryHeight(carried,gesture.radius);
+    characters.moveHeld(carried);
     view.dataset.carrying = actor.id;
     tray.hidden = false;
     token.hidden = false;
@@ -158,7 +162,7 @@ export function bindGuideDrag(view, { camera, characters, controls, pick, tour, 
     event.preventDefault();
     event.stopPropagation();
     controls.enabled = false;
-    gesture = { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, start: new Vector3(), origin: new Vector3(), lifted: false };
+    gesture = { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, travel: 0, lifted: false };
     gesture.timer = setTimeout(begin, 255);
     view.setPointerCapture(event.pointerId);
   }, capture);
@@ -166,19 +170,24 @@ export function bindGuideDrag(view, { camera, characters, controls, pick, tour, 
     if (gesture?.pointerId !== event.pointerId) return;
     event.preventDefault();
     event.stopPropagation();
-    if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) >= 6) {
+    gesture.travel=Math.max(gesture.travel,Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y));
+    if (gesture.travel>=6) {
       gesture.moved = true;
       if (!gesture.lifted) begin();
     }
     if (!gesture.lifted) return;
     moveToken(event.clientX, event.clientY);
-    setRay(event.clientX, event.clientY);
-    if (ray.ray.intersectPlane(floor, ground)) {
-      ground.sub(gesture.origin).add(gesture.start);
-      characters.moveHeld(ground,event.clientX-gesture.lastX);
+    // 抓住頭或手都從原位起步，短距離內將腳下的預覽對齊指標落點。
+    const keep=1-MathUtils.smoothstep(gesture.travel,0,32);
+    setRay(event.clientX+gesture.offsetX*keep,event.clientY+gesture.offsetY*keep);
+    const surface=tour.groundAt(ray);
+    if(surface) {
+      carried.copy(surface);
+      carried.y=tour.carryHeight(surface,gesture.radius);
+      characters.moveHeld(carried,event.clientX-gesture.lastX);
     }
     gesture.lastX=event.clientX;
-    setHover(destination(event.clientX, event.clientY));
+    setHover(destination(event.clientX,event.clientY,keep===0 ? surface : undefined));
     redraw();
   }, capture);
   view.addEventListener("pointerup", event => {

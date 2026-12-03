@@ -1,5 +1,5 @@
 import { Vector3 } from "three";
-import { toyActions } from "./campus-toys.js?v=1";
+import { toyActions } from "./campus-toys.js?v=2";
 
 export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,redraw,canAnimate,signal}) {
   const bar=document.createElement("div");

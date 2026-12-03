@@ -45,7 +45,7 @@ export function createCampus(centers) {
   const campus = new Group();
   const materials = new Map();
   const windowPositions = [];
-  const landingSurfaces = [];
+  const landingSurfaces = [], roofs = [];
   const unitBox = new BoxGeometry();
   const sphere = new SphereGeometry(1, 14, 10);
   const getMaterial = color => {
@@ -92,10 +92,18 @@ export function createCampus(centers) {
     return mesh;
   }
 
+  function addRoofPanel(mesh) {
+    landingSurfaces.push(mesh);
+    const corners=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(([x,z])=>mesh.localToWorld(new Vector3(x,.5,z)));
+    roofs.push({outline:corners.map(p=>[p.x,p.z]),top:Math.max(...corners.map(p=>p.y))});
+  }
+
   function createBuilding({ outline, height, roof }) {
     prism(outline, 0, height, palette.walls);
-    prism(outline, height, .34, roof, palette.stone);
+    const roofThickness=.34;
+    prism(outline,height,roofThickness,roof,palette.stone);
     const corners = outline.map(([u, v]) => at(u, v));
+    roofs.push({outline:corners.map(p=>[p.x,p.z]),top:height+roofThickness});
     for (const [index, start] of corners.entries()) {
       const end = corners[(index + 1) % corners.length];
       const span = end.distanceTo(start);
@@ -180,7 +188,7 @@ export function createCampus(centers) {
   gymRoof.position.copy(at(66.5, 31.6, 7.56));
   gymRoof.rotation.y = .72;
   gymRoof.scale.set(2,1,2);
-  for (const x of [-5.8, 0, 5.8]) box(gymRoof, x, .18, 0, 1.15, .36, 11, 0xaab8ba);
+  for (const x of [-5.8, 0, 5.8]) landingSurfaces.push(box(gymRoof,x,.18,0,1.15,.36,11,0xaab8ba));
   campus.add(gymRoof);
   court(36.2, 5.4, 4.83, 11.7, 6.6, -.06);
   court(46.6, 6.1, 4.83, 11.7, 6.6, -.06, palette.clay);
@@ -193,7 +201,7 @@ export function createCampus(centers) {
   panels.scale.set(2,1,2);
   for (const x of [-6.1, 0, 6.1]) {
     for (const z of [-3.2, 1.4]) {
-      box(panels, x, .04, z, 5.6, .14, 3.8, 0x436479);
+      landingSurfaces.push(box(panels,x,.04,z,5.6,.14,3.8,0x436479));
       box(panels, x, .12, z, 5.6, .02, .1, 0xa7bcc2);
     }
   }
@@ -218,8 +226,8 @@ export function createCampus(centers) {
       cylinder(parent, side * 3.32, 3.4, 1.6, .24, .29, 4.45, palette.red);
       box(parent, side * 2.68, 3.3, -1.59, 1.27, 3.6, .42, palette.red);
     }
-    box(parent, 0, 5.64, -.15, 8, .5, 4.5, palette.gold);
-    box(parent, 0, 5.97, -.15, 7.25, .19, 3.85, palette.red);
+    addRoofPanel(box(parent,0,5.64,-.15,8,.5,4.5,palette.gold));
+    addRoofPanel(box(parent,0,5.97,-.15,7.25,.19,3.85,palette.red));
     cylinder(parent, 0, 2.32, .55, .12, .12, 1.6, palette.stone, 8);
     ball(parent, 0, 3.14, .54, .28, .34, .27, palette.paper);
   }
@@ -246,6 +254,7 @@ export function createCampus(centers) {
     for (let stripe = 0; stripe < 7; stripe++) {
       const awning = box(parent, (stripe - 3) * 1.02, 5.58, .21, 1.024, .23, 4.76, stripe % 2 ? palette.paper : palette.orange);
       awning.rotation.x = .11;
+      addRoofPanel(awning);
     }
     ball(parent, -.83, 3.5, 1.14, .74, .29, .6, palette.gold);
     cylinder(parent, 1.08, 3.54, 1.16, .37, .29, .69, palette.red);
@@ -292,16 +301,17 @@ export function createCampus(centers) {
     mallet.rotation.set(1.4, 0, .57);
   }
 
+  // 展臺底座避開體育館屋脊及創生俱樂部兩段屋面的高低差，位移沿用場域圖百分比。
   const models = {
-    stage: [7.56, palette.red, stage], expo: [7.56, palette.gold, craft], market: [.34, palette.orange, market],
-    club: [4.85, palette.jade, club], culture: [.15, palette.ink, culture],
+    stage: [7.56, palette.red, stage], expo: [7.56, palette.gold, craft, -1, 0], market: [.34, palette.orange, market],
+    club: [4.85, palette.jade, club, 1, 2], culture: [.15, palette.ink, culture],
     food: [5.65, palette.gold, food], wellness: [5.77, palette.teal, wellness]
   };
   const landmarks = new Map();
-  for (const [id, [height, accent, draw]] of Object.entries(models)) {
+  for (const [id, [height, accent, draw, du=0, dv=0]] of Object.entries(models)) {
     const point = centers.get(id);
     const model = new Group();
-    model.position.copy(at(point.x * 100, point.y * 100, height));
+    model.position.copy(at(point.x*100+du,point.y*100+dv,height));
     model.rotation.y = .14;
     model.userData.areaId = id;
     const rim = cylinder(model, 0, .22, 0, 4.8, 4.91, .44, accent);
@@ -311,5 +321,5 @@ export function createCampus(centers) {
     landmarks.set(id, { model, rim, accent: getMaterial(accent), active: getMaterial(palette.ink) });
   }
 
-  return { campus, landmarks, landingSurfaces };
+  return { campus, landmarks, landingSurfaces, roofs };
 }

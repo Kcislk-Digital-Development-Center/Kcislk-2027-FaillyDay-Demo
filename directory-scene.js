@@ -4,15 +4,15 @@ import {
   Scene, ShadowMaterial, Shape, ShapeGeometry, TOUCH, Vector2, Vector3, WebGLRenderer
 } from "three";
 import { OrbitControls } from "./vendor/three/OrbitControls.js";
-import { campusSize, createCampus } from "./directory-campus.js?v=6";
-import { createFestivalDecorations } from "./directory-festival.js?v=3";
-import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=1";
-import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=10";
+import { campusSize, createCampus } from "./directory-campus.js?v=7";
+import { createFestivalDecorations } from "./directory-festival.js?v=4";
+import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=2";
+import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=11";
 import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=1";
-import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=1";
-import { bindCampusPlay } from "./assets/family-guides/campus-play.js?v=2";
-import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=4";
-import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=2";
+import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=2";
+import { bindCampusPlay } from "./assets/family-guides/campus-play.js?v=3";
+import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=5";
+import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=3";
 
 const { t } = window.FamilyDayI18n;
 
@@ -116,7 +116,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
 
   const scene = new Scene();
   addLighting(scene);
-  const { campus, landmarks, landingSurfaces } = createCampus(centers);
+  const { campus, landmarks, landingSurfaces, roofs } = createCampus(centers);
   const decorations = createFestivalDecorations(campusSize);
   const { guides, hitAreas } = createRegionGuides(centers);
   const characters = createMapCharacters(campusSize);
@@ -206,7 +206,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   let decorationTime = 0;
   let lastDecorationFrame = null;
 
-  const tour=createVenueTour(view,{scene,camera,centers,landmarks,landingSurfaces,campusSize,characters,redraw:redrawCharacters,signal});
+  const tour=createVenueTour(view,{scene,camera,centers,landmarks,landingSurfaces,roofs,campusSize,characters,redraw:redrawCharacters,signal});
   const canAnimate=()=>festivalMotion.enabled;
   const play=bindCampusPlay(view,{population,toys,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,
     frame(point,width,height,exchange) {

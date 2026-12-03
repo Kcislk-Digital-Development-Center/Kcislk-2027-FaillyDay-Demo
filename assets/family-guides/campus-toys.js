@@ -56,7 +56,7 @@ export function createCampusToys(size) {
     for(const y of [-h+.02,-h-1.15]) piece(hanger,round,gold,0,y,0,.40,.15,.38);
     for(const s of [-1,0,1]) piece(hanger,round,gold,s*.095,-h-1.46,0,.04,.54,.045);
   }
-  const pinwheel=site("pinwheel",55.0,69.7);
+  const pinwheel=site("pinwheel",62.5,65.9);
   piece(pinwheel,round,teal,0,.23,0,.85,.42,.85);
   piece(pinwheel,round,wood,0,2.18,0,.18,4.18,.18);
   const wheel=new Group();wheel.position.set(0,4.23,.25);pinwheel.add(wheel);

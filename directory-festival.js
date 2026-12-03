@@ -58,7 +58,7 @@ export function createFestivalDecorations({ width, depth }) {
 
   function makeGate() {
     const gate = new Group();
-    place(gate, 23.4, 69.5, -.38);
+    place(gate, 23.4, 73.5, -.38);
     for (const side of [-1, 1]) {
       const x = side * 3.55;
       shape(gate, cube, brown, x, .24, 0, 1.55, .48, 1.8, true);
@@ -146,18 +146,18 @@ export function createFestivalDecorations({ width, depth }) {
   }
 
   makeGate();
-  bunting(33.1, 44.7, .58, .94, 0);
+  bunting(38.1, 43.7, .58, .94, 0);
   bunting(61.7, 61.6, -.73, .91, 2);
-  bunting(67.1, 88.6, -.42, .83, 4);
+  bunting(68.1, 88.6, -.42, .83, 4);
   stall(57.5, 59.2, -.71, red);
   stall(60.3, 56.6, -.71, jade);
   stall(51.3, 50.2, -.67, orange);
   stall(50.5, 47, -.65, gold);
-  lanternStand(31.8, 66.7, -.38, .65);
+  lanternStand(31.8, 71.7, -.38, .65);
   lanternStand(90.1, 83.8, .57, 2.7);
   plumTree(13.5, 88.6, .17, 1.3);
   plumTree(92.8, 88.3, .8, 1.36);
-  plumTree(47.3, 24.9, -.61, 1.08);
+  plumTree(45.3, 24.9, -.61, 1.08);
 
   const petalPositions = Array.from({ length: 30 }, (_, index) => ({
     x: (((index * 71) % 101) / 100 - .5) * width * .96,

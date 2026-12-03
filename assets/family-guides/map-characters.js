@@ -7,9 +7,9 @@ import { createGuideModels } from "./guide-models.js?v=2";
 
 // 依校園圖的步道與空地配置路線。「終點」是角色站的位置，道具固定在一臂之外。
 const routines = [
-  { id: "green", path: [[57.6,68.8],[55.8,66.3],[54.4,62.35]], station: [52.3,62.4], floor: .25,
+  { id: "green", path: [[57.6,68.8],[55.8,66.3],[54.4,62.0]], station: [54.1,59.5], floor: .25,
     accent: 0x81a674, speed: 2.5, offset: .08, work: ["揭蒸籠", "Lifting the steamer lid"], to: ["走向點心攤", "Walking to the snack stall"] },
-  { id: "aqua", path: [[50.5,41.1],[50.2,37.9],[48.8,34.7]], station: [50.4,32.8], floor: .17,
+  { id: "aqua", path: [[50.5,41.1],[49.8,38.1],[46.95,35.6]], station: [44.4,35.6], floor: .17,
     accent: 0x6abdc2, speed: 2.3, offset: .43, work: ["蓋紅包印章", "Stamping a red envelope"], to: ["走向印章桌", "Walking to the stamp table"] },
   { id: "elementary", path: [[34.8,28.2],[36.5,26.8],[38.5,25.2]], station: [40.6,25.0], floor: .18,
     accent: 0xe2b244, speed: 1.9, offset: .53, work: ["翻燈謎牌", "Turning the riddle card"], to: ["走向燈謎架", "Walking to the lantern riddles"] },
@@ -41,6 +41,10 @@ export function createMapCharacters(size) {
     const rig = addFigure(body, spot.id);
     body.rotation.order="YXZ";
     body.scale.setScalar(1.48);
+    // 屋簷要讓出公仔與手持物的寬度，也預留被抓起時左右擺動的空間。
+    const figureBounds=new Box3().setFromObject(body);
+    const carryRadius=Math.hypot(Math.max(-figureBounds.min.x,figureBounds.max.x),
+      Math.max(-figureBounds.min.z,figureBounds.max.z))+1.25;
 
     const sleeveColor = isMascot ? spot.accent : spot.id === "elementary" ? 0x575965 : 0x2d4059;
     const sleeve = solid(root,disk,sleeveColor,0,0,0,.26,1,.26);
@@ -57,7 +61,7 @@ export function createMapCharacters(size) {
     const period=travel*2+workTime+restTime;
     const duty={id:spot.id,spot,station,path,bounds,travel,workTime,period,operator:null,queue:[]};
     duties.set(spot.id,duty);
-    return {id:spot.id,duty,root,body,rig,sleeve,forearm,elbowJoint,hand, elapsed:spot.offset*period,
+    return {id:spot.id,duty,root,body,rig,carryRadius,sleeve,forearm,elbowJoint,hand, elapsed:spot.offset*period,
       lane:0,repeatWork:false,phase:"",anchor:new Vector3(),
       head:new Vector3(0,isMascot ? 4.15 : 4.47,0)};
   });
