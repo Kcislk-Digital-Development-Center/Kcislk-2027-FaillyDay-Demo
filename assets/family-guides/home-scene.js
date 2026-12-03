@@ -1,6 +1,6 @@
 import { DirectionalLight, Group, HemisphereLight, OrthographicCamera, Scene, Vector2, Vector3, WebGLRenderer } from "three";
 import { createGuideModels } from "./guide-models.js?v=7";
-import { createFavouriteDance, favouritePose } from "./dance-poses.js?v=4";
+import { createFavouriteDance, favouritePose } from "./dance-poses.js?v=5";
 
 const restingAngles = { green: .24, elementary: .16, secondary: -.13, aqua: -.24 };
 

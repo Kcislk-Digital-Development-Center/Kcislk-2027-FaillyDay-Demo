@@ -27,7 +27,8 @@
   // 單曲圖集從第零列起算，舞台和頁底都依同一段音檔的播放時間取格。
   const songClips = [
     { name:"catch-catch", title:"Catch Catch", seconds:13.061224, frames:168, row:0, audio:"catch-catch-chorus.mp3" },
-    { name:"sorry-sorry", title:"Sorry Sorry", seconds:19.043265, frames:240, row:0, audio:"sorry-sorry.mp3" }
+    { name:"sorry-sorry", title:"Sorry Sorry", seconds:19.043265, frames:240, row:0, audio:"sorry-sorry.mp3" },
+    { name:"gong-xi", title:"恭喜恭喜", englishTitle:"Gong Xi Gong Xi", seconds:20.088163, frames:240, row:0, audio:"gong-xi.mp3" }
   ];
   const chorus=songClips[0];
   const chorusRows=Math.ceil(chorus.frames/frames);
@@ -53,7 +54,7 @@
       sheet:{ key:"partner", rows:partnerRows, src:ensembleSrc },
       music:originalGroove },
     ...songClips.map(clip=>({
-      id:clip.name, title:[clip.title,clip.title], seconds:clip.seconds, sample:seconds=>songFrame(clip,seconds),
+      id:clip.name, title:[clip.title,clip.englishTitle ?? clip.title], seconds:clip.seconds, sample:seconds=>songFrame(clip,seconds),
       sheet:{ key:clip.name, rows:Math.ceil(clip.frames/frames), src:id=>"assets/family-guides/walk/"+id+"-"+clip.name+".webp" },
       music:{ file:"assets/family-guides/music/"+clip.audio }
     }))

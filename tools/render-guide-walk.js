@@ -1,7 +1,7 @@
 import { CylinderGeometry, DirectionalLight, Group, HemisphereLight, OrthographicCamera, Scene, WebGLRenderer } from "three";
 import { createGuideModels } from "../assets/family-guides/guide-models.js?v=7";
 import { posterInks as ink } from "../assets/family-guides/poster-inks.js";
-import { createEnsemblePose } from "./ensemble-poses.js?v=2";
+import { createEnsemblePose } from "./ensemble-poses.js?v=3";
 
 // renderWalkSheet(id) 輸出獨舞圖集，true 輸出互動圖集，傳入曲目代號則輸出該首舞蹈。
 // 執行時網頁只播放透明圖集，開啟時間表或地圖都不必再建立 WebGL 畫布。

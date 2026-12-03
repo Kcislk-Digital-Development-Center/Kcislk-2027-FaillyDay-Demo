@@ -1,6 +1,7 @@
 import { Group, LatheGeometry, Matrix4, SplineCurve, Vector2, Vector3 } from "three";
 import { catchChorusPose } from "./catch-chorus.js";
 import { sorrySorryPose } from "./sorry-sorry.js";
+import { createGongXiProps, gongXiPose } from "./gong-xi.js";
 
 const tau=2*Math.PI, up=new Vector3(0,1,0), direction=new Vector3();
 
@@ -138,6 +139,7 @@ function profileShuffle(phase) {
 }
 
 export function favouritePose(action,phase) {
+  if (action==="gong-xi") return gongXiPose(phase);
   if (action==="sorry-sorry") return sorrySorryPose(phase);
   if (action==="catch-catch") return catchChorusPose(phase);
   if (action==="heel-pump") return profileShuffle(phase);
@@ -214,6 +216,7 @@ export function createFavouriteDance(model,body,rig,id) {
   const setMascotProfile=mascot ? mascotProfile(model,body,layer,id) : null;
   const hands=[new Vector3(),new Vector3()], elbows=[new Vector3(),new Vector3()];
   const groundInverse=new Matrix4();
+  let newYearProps;
   function target(vector,coords,mirror,profile) {
     const [x,y,z]=coords;
     const width=mascot ? (profile ? 1.70 : 1.24) : 1;
@@ -224,6 +227,7 @@ export function createFavouriteDance(model,body,rig,id) {
     layer.visible=active;
     if (rig) for (const limb of [rig.rightArm,rig.leftArm,...rig.legs]) limb.visible=!active;
     if (!active) {
+      newYearProps?.(null);
       setMascotProfile?.(false);
       body.scale.set(1,1,1);
       if (rig?.skirt) rig.skirt.rotation.z=0;
@@ -246,6 +250,8 @@ export function createFavouriteDance(model,body,rig,id) {
       move(hand,elbow,profile || pose.clenched,pose.pointing?.[side],pose.spread?.[side],
         sign*(pose.palmRoll?.[side] ?? 0),pose.palmContact);
     });
+    if (pose.newYear && !newYearProps) newYearProps=createGongXiProps(model,layer,body.parent,mascot);
+    newYearProps?.(pose.newYear,hands);
     if (pose.plantedFeet) {
       // 寬站擺髖時腳掌留在舞台上；只反算角色自己的位移，首頁與圖集的縮放可各自不同。
       body.updateMatrix();
