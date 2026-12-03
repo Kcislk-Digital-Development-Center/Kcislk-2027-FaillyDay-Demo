@@ -7,8 +7,7 @@
   const demo = window.FamilyDayDemo;
   const diningHost = window.FamilyDayDining;
   const guides = window.FamilyDayGuides;
-  let homeGuide = "green";
-  let homeQuestion = "";
+  let homeStage = null;
   const { zones: directory, mapRegions } = window.FamilyDayDirectory;
   const directoryById = new Map(directory.map(zone => [zone.id, zone]));
   const directoryByLocation = new Map(directory.map(zone => [zone.location, zone]));
@@ -177,11 +176,12 @@
   function syncHomeFestivalMotion() {
     const hero = main.querySelector("[data-festival-playing]");
     if (!hero) return;
-    const button = hero.querySelector('[data-action="toggle-festival"]');
     const enabled = festivalMotion.enabled;
     hero.dataset.festivalPlaying = String(enabled);
-    button.setAttribute("aria-pressed", String(enabled));
-    button.title = enabled ? t("暫停節慶動畫") : t("播放節慶動畫");
+    for (const button of main.querySelectorAll('[data-action="toggle-festival"]')) {
+      button.setAttribute("aria-pressed", String(enabled));
+      button.title = enabled ? t("暫停節慶動畫") : t("播放節慶動畫");
+    }
   }
 
   function readStoredAccount() {
@@ -189,8 +189,6 @@
   }
 
   function rememberAccount(account) {
-    homeGuide = "green";
-    homeQuestion = "";
     stopQrCamera();
     currentAccount = account;
     food = newDiningView();
@@ -535,7 +533,7 @@
   function renderHome(state) {
     const now = scheduleNow();
     return `${guides.hero(icon, festivalMotion.enabled)}
-    <section class="home-guides" aria-labelledby="guide-title" data-home-guides>${guides.home(homeGuide, homeQuestion, guideContext(state))}</section>
+    <section class="home-guides" aria-labelledby="guide-title" data-home-guides>${guides.home(icon, festivalMotion.enabled)}</section>
     <section class="timeline-panel dining-card" aria-label="${t("我的餐食")}" data-family-dining="compact">${familyDiningContent(true)}</section>
     <div id="home-overview" class="home-dashboard" data-minute="${clockMinute(now)}">${renderHomeOverview(state, now)}</div>
     <div class="quick-links">
@@ -1593,6 +1591,8 @@
   }
 
   function render() {
+    homeStage?.destroy();
+    homeStage = null;
     stopQrCamera();
     const page = currentPage();
     if (page !== "directory" && directoryMap) {
@@ -1646,6 +1646,7 @@
       return;
     }
     main.innerHTML = renderPage[page](state);
+    if (page === "home") homeStage = guides.mountHome(main.querySelector("[data-home-guides]"), festivalMotion, dialog);
     syncQrCamera();
     if (page === "schedule") updateTimetableLine();
     refreshDiningData();
@@ -2366,14 +2367,12 @@
       case "qr": showQr(); break;
       case "toggle-festival": festivalMotion.toggle(); break;
       case "guide-home": {
-        if (currentPage() !== "home" || !Object.hasOwn(guides.cast, button.dataset.guide)) break;
-        homeGuide = button.dataset.guide;
-        homeQuestion = "";
-        const panel = button.closest("[data-home-guides]");
-        for (const choice of panel.querySelectorAll('[data-action="guide-home"]')) {
-          choice.setAttribute("aria-pressed", String(choice.dataset.guide === homeGuide));
-        }
-        panel.querySelector("[data-guide-speech]").innerHTML = guides.speech(homeGuide, "", guideContext(readState()));
+        const id = button.dataset.guide;
+        if (currentPage() !== "home" || !isFamily() || !Object.hasOwn(guides.cast, id)) break;
+        const name = guides.words(...guides.cast[id].name);
+        button.focus({ preventScroll: true });
+        showDialog(guides.words("找" + name + "聊聊", "Ask " + name),
+          `<div class="guide-dialog" data-guide-speech>${guides.speech(id, "", guideContext(readState()), true)}</div>`);
         break;
       }
       case "guide-map": showMapGuide(button.dataset.guide); break;
@@ -2403,7 +2402,6 @@
         const { guide, question } = button.dataset;
         if (!Object.hasOwn(guides.cast, guide) || !guides.cast[guide].topics.includes(question)) break;
         const speech = button.closest("[data-guide-speech]");
-        if (speech.closest("[data-home-guides]")) homeQuestion = question;
         const next = document.createElement("template");
         next.innerHTML = guides.speech(guide, question, guideContext(readState()));
         speech.querySelector(".guide-answer").replaceChildren(...next.content.querySelector(".guide-answer").childNodes);
@@ -2668,7 +2666,12 @@
       return;
     }
     if (!currentAccount) return;
-    if (atDiningCounter() || currentPage() === "dining") refreshDiningData();
+    if (currentPage() === "home" && homeStage) {
+      // 其他分頁的報名或餐券更新只刷新資料，保留使用者正在提問的角色及焦點。
+      refreshTimeDisplays(true);
+      main.querySelector(":scope > .data-note").textContent = activityNotice(readState());
+      refreshDiningData(true);
+    } else if (atDiningCounter() || currentPage() === "dining") refreshDiningData();
     else render();
   });
   window.addEventListener("pagehide", stopQrCamera);

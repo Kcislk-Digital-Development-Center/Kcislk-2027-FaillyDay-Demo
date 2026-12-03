@@ -169,7 +169,7 @@
       modelState = "loading";
       updateView();
       try {
-        const { createDirectoryScene } = await import("./directory-scene.js?v=12");
+        const { createDirectoryScene } = await import("./directory-scene.js?v=13");
         if (signal.aborted) return;
         model = createDirectoryScene(modelView, centers, {
           imageFrameWidth, festivalMotion, onSelect, onTalk, onZoomChange: setZoomControls,

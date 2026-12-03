@@ -10,27 +10,32 @@
       name: ["綠色吉祥物", "Green Mascot"], role: ["市集嚮導", "Market guide"],
       greeting: ["逛累了嗎？中庭籃球場有餐車和點心攤。想先看看有什麼好吃的？",
         "Hungry after exploring? The food trucks and snack stalls are at the courtyard basketball court. Shall we take a look?"],
+      asides: [["找餐車？一起去籃球場！", "Food trucks? This way to the court!"], ["點心和飲料都能用餐券喔！", "Use your vouchers for snacks or drinks!"]],
       topics: ["updates", "market", "wallet", "now"]
     },
     aqua: {
       name: ["水藍色吉祥物", "Aqua Mascot"], role: ["手作嚮導", "Workshop guide"],
       greeting: ["喜歡動手做嗎？我們去草地找年味，也可以先看看哪一場手作還有位置。",
         "Feel like making something? Explore New Year crafts on the lawn, or check which workshops have seats."],
+      asides: [["想親手印一個紅包袋嗎？", "Want to print a red envelope?"], ["來挑一場還有位子的手作吧！", "Let’s find a workshop with seats!"]],
       topics: ["culture", "crafts", "mine"]
     },
     elementary: {
       name: ["陳思玎", "Sding Chen"], role: ["小學部校長", "Elementary principal"],
       greeting: ["歡迎一家人來走春！孩子喜歡猜燈謎，還是想動手印紅包袋？可以從中庭草地出發。",
         "Welcome, families! If your children enjoy lantern riddles or printing red envelopes, start at the courtyard lawn."],
+      asides: [["一起到草地猜燈謎吧！", "Join me for riddles on the lawn!"], ["想把新年祝福印在紅包上嗎？", "Print a wish on a red envelope!"]],
       topics: ["culture", "now", "wallet"]
     },
     secondary: {
       name: ["陳智源", "Chih-Yuan Chen"], role: ["中學部校長", "Secondary principal"],
       greeting: ["歡迎來到家庭日！從體育館主舞台出發，看看今天的表演，也為自己留一點手作時間。",
         "Welcome to Family Day! Start at the gym stage for a performance, then leave a little time for a workshop."],
+      asides: [["去體育館看場表演吧！", "Let’s catch a show at the gym!"], ["下一場想去哪？一起看時間表。", "What’s on next? Let’s check the timetable."]],
       topics: ["stage", "now", "mine"]
     }
   };
+  const homeOrder = ["green", "elementary", "secondary", "aqua"];
   const props = {
     green: ["點心蒸籠", "Steamer"], aqua: ["紅包印章", "Envelope stamp"],
     elementary: ["燈謎牌", "Riddle card"], secondary: ["迎賓鑼", "Welcome gong"]
@@ -76,8 +81,9 @@
   const W = pair => words(...pair);
 
   function portraitSrc(id) { return imgRoot+id+".webp"+(id==="elementary" ? "?v=2" : ""); }
-  function portrait(id) {
-    return `<span class="guide-portrait portrait-${id}" aria-hidden="true"><img src="${portraitSrc(id)}" alt="" decoding="async"></span>`;
+  function figureSrc(id) { return imgRoot + "figure-" + id + ".webp"; }
+  function portrait(id, figure = false) {
+    return `<span class="guide-portrait portrait-${id}${figure ? " portrait-figure" : ""}" aria-hidden="true"><img src="${figure ? figureSrc(id) : portraitSrc(id)}" alt="" decoding="async"></span>`;
   }
 
   function rainbowTitle() {
@@ -105,12 +111,12 @@
     </section>`;
   }
 
-  function guideButtons(selected, action) {
-    return Object.entries(cast).map(([id, guide]) => `<button class="guide-choice" type="button" data-action="${action}" data-guide="${id}" ${action === "guide-home" ? `aria-pressed="${selected === id}"` : 'aria-haspopup="dialog"'}>
-      ${portrait(id)}<span><strong>${W(guide.name)}</strong><small${action==="guide-map" ? ` data-guide-status="${id}"` : ""}>${W(guide.role)}</small></span></button>`).join("");
+  function mapGuideButtons() {
+    return Object.entries(cast).map(([id, guide]) => `<button class="guide-choice" type="button" data-action="guide-map" data-guide="${id}" aria-haspopup="dialog">
+      ${portrait(id)}<span><strong>${W(guide.name)}</strong><small data-guide-status="${id}">${W(guide.role)}</small></span></button>`).join("");
   }
 
-  function speech(id, topicId, context) {
+  function speech(id, topicId, context, figure = false) {
     const guide = cast[id];
     const topic = guide.topics.includes(topicId) ? topics[topicId] : null;
     let answer = W(guide.greeting);
@@ -128,7 +134,7 @@
       answer = W(topic.answer);
     }
     return `<div class="guide-exchange" data-speaker="${id}">
-      <div class="guide-figure">${portrait(id)}</div><div class="guide-lines">
+      <div class="guide-figure">${portrait(id, figure)}</div><div class="guide-lines">
         <div class="guide-byline"><strong>${W(guide.name)}</strong><span>${W(guide.role)}</span>${["elementary","secondary"].includes(id) ? `<small>${words("示範對話", "Sample dialogue")}</small>` : ""}</div>
         <div class="guide-answer" aria-live="polite" aria-atomic="true"><p>${context.escape(answer)}</p>
         ${topic ? `<a class="guide-destination" data-action="guide-follow" href="${topic.area ? "#directory/" + topic.area : topic.href}">${W(topic.link)} ${context.icon("arrow")}</a>` : ""}</div>
@@ -137,17 +143,95 @@
         </div></div></div>`;
   }
 
-  function home(id, topicId, context) {
-    return `<div class="guide-heading"><h2 id="guide-title">${words("家庭日嚮導", "Family Day guides")}</h2>
-      <span>${words("選一位聊聊", "Choose a guide")}</span></div><div class="guide-choices" role="group" aria-labelledby="guide-title">${guideButtons(id, "guide-home")}</div>
-      <div data-guide-speech>${speech(id, topicId, context)}</div>`;
+  function home(icon, playing) {
+    const actors = homeOrder.map((id, index) => {
+      const guide = cast[id], name = W(guide.name), role = W(guide.role);
+      return `<div class="plaza-spot" data-spot="${id}">
+        <p class="plaza-bubble" data-aside="${id}" aria-live="off" ${index === 0 ? "" : "hidden"}>${W(guide.asides[0])}</p>
+        <button class="plaza-actor" type="button" data-action="guide-home" data-guide="${id}" aria-haspopup="dialog" aria-label="${words("找" + name + "聊聊，" + role, "Talk to " + name + ", " + role)}">
+          <span class="plaza-figure" data-guide-socket="${id}"><img src="${figureSrc(id)}" width="320" height="320" decoding="async" alt=""></span>
+          <span class="plaza-name">${name}</span><small>${role}</small>
+        </button></div>`;
+    }).join("");
+    return `<header class="plaza-heading"><h2 id="guide-title">${words("家庭日嚮導", "Family Day guides")}</h2>
+      <div><span>${words("點角色，問活動", "Tap a guide to ask a question")}</span>
+      <button class="plaza-motion" data-action="toggle-festival" type="button" aria-pressed="${playing}" aria-label="${words("首頁動畫與嚮導閒聊", "Home animation and guide chatter")}" title="${playing ? locale.t("暫停節慶動畫") : locale.t("播放節慶動畫")}">
+      <span class="motion-play">${icon("play")}</span><span class="motion-pause">${icon("pause")}</span></button></div></header>
+      <div class="guide-plaza" data-guide-plaza data-figures="still">
+        <div class="plaza-landscape" aria-hidden="true"><i class="plaza-cloud"></i><i class="plaza-hills"></i><i class="plaza-ground"></i>
+          <span class="plaza-pennants">${Array.from({length:7}, () => "<i></i>").join("")}</span></div>
+        <div class="plaza-cast" role="group" aria-labelledby="guide-title">${actors}</div><canvas class="plaza-canvas" aria-hidden="true"></canvas>
+      </div>`;
+  }
+
+  function mountHome(section, festivalMotion, dialog) {
+    const plaza = section.querySelector("[data-guide-plaza]");
+    const bubbles = new Map([...plaza.querySelectorAll("[data-aside]")].map(node => [node.dataset.aside, node]));
+    const lifetime = new AbortController();
+    let inView = !window.IntersectionObserver, requested = false, scene = null, timer = 0;
+    let turn = 0, speaker = homeOrder[0];
+    function changeSpeaker() {
+      if (speaker) {
+        bubbles.get(speaker).hidden = true;
+        speaker = "";
+      } else {
+        turn++;
+        speaker = homeOrder[turn % homeOrder.length];
+        const lines = cast[speaker].asides;
+        const line = Math.floor(turn / homeOrder.length) % lines.length;
+        const bubble = bubbles.get(speaker);
+        bubble.textContent = W(lines[line]);
+        bubble.hidden = false;
+      }
+    }
+
+    function sync() {
+      clearTimeout(timer);
+      if (lifetime.signal.aborted) return;
+      const visible = inView && !document.hidden && !dialog.open;
+      const animate = visible && festivalMotion.enabled;
+      plaza.toggleAttribute("data-chat-open", dialog.open);
+      plaza.toggleAttribute("data-animated", animate);
+      if (!festivalMotion.enabled && !speaker) changeSpeaker();
+      plaza.dataset.speaker = speaker;
+      scene?.setState(animate, speaker);
+      if (visible && !requested) {
+        requested = true;
+        import("./home-scene.js?v=1").then(({ createHomeScene }) => {
+          if (lifetime.signal.aborted) return;
+          scene = createHomeScene(plaza);
+          scene?.setState(inView && !document.hidden && !dialog.open && festivalMotion.enabled, speaker);
+        }).catch(() => { plaza.dataset.figures = "still"; });
+      }
+      if (animate) {
+        // 每次只讓一位開口，完句後留一段安靜時間給家人看畫面。
+        const delay = speaker ? 6200 + Math.random() * 1400 : 6500 + Math.random() * 3800;
+        timer = setTimeout(() => { changeSpeaker(); sync(); }, delay);
+      }
+    }
+    const viewport = window.IntersectionObserver && new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; sync(); });
+    viewport?.observe(plaza);
+    const modal = new MutationObserver(sync);
+    modal.observe(dialog, { attributes: true, attributeFilter: ["open"] });
+    document.addEventListener("visibilitychange", sync, { signal: lifetime.signal });
+    festivalMotion.subscribe(sync, { signal: lifetime.signal });
+    sync();
+    return {
+      destroy() {
+        lifetime.abort();
+        clearTimeout(timer);
+        viewport?.disconnect();
+        modal.disconnect();
+        scene?.destroy();
+      }
+    };
   }
 
   function mapCast() {
     return `<section class="guide-map-cast" aria-labelledby="guide-map-heading"><div class="guide-heading"><h2 id="guide-map-heading">${words("找嚮導問路", "Ask a guide")}</h2>
       <span>${words("點一下聊聊，拖到場域聽介紹，放在空地也能停留", "Tap to chat, drop on a venue for a tour, or leave your guide anywhere on the map")}</span></div>
-      <div class="guide-choices">${guideButtons("", "guide-map")}</div></section>`;
+      <div class="guide-choices">${mapGuideButtons()}</div></section>`;
   }
 
-  window.FamilyDayGuides = { cast, props, venues, portraitSrc, placementChoices, hero, home, speech, mapCast, rainbowTitle, poster, words };
+  window.FamilyDayGuides = { cast, props, venues, portraitSrc, placementChoices, hero, home, mountHome, speech, mapCast, rainbowTitle, poster, words };
 })();
