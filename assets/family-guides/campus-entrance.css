@@ -1,0 +1,197 @@
+/* 首頁保留定案海報。校門插畫只由獨立的進場畫面載入與顯示。 */
+.welcome-links { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }
+.festival-hero .welcome-links .festival-motion { position:static; }
+.portal-replay,.entry-toolbar button { display:inline-flex; align-items:center; gap:5px; min-height:40px; padding:5px 8px; color:var(--primary-hover); border:0; background:transparent; font:750 .85rem/1.25 var(--sans); cursor:pointer; }
+.portal-replay svg,.entry-toolbar svg { width:16px; height:16px; }
+.portal-replay:hover,.entry-toolbar button:hover { text-decoration:underline; }
+[data-festival-playing="false"] .portal-replay { display:none; }
+#campus-entrance {
+  --travel:0; --gate-slide:0%; --stride-easing:cubic-bezier(.32,.05,.24,1);
+  position:fixed; z-index:8; inset:0; display:grid; align-content:safe center; justify-items:center;
+  padding:84px 10px max(14px,env(safe-area-inset-bottom)); overflow:auto; overscroll-behavior:contain;
+  background:var(--print-cream,#fcf6e8);
+}
+#campus-entrance[hidden] { display:none; }
+body[data-campus-open] { overflow:hidden; }
+body[data-campus-open] .site-header { position:relative; z-index:9; }
+body[data-campus-open] .guide-walk { visibility:hidden; }
+.entry-card { width:min(96vw,1380px,195svh); background:var(--surface); border:1px solid #aaad8e; border-radius:12px; overflow:hidden; box-shadow:0 6px 30px #6857321f; }
+.entry-toolbar { display:flex; align-items:center; justify-content:space-between; padding:2px clamp(10px,2vw,22px); background:#fff9e9; border-bottom:1px solid #c3b697; }
+.entry-toolbar > span { display:flex; align-items:center; gap:8px; color:var(--primary-hover); font:800 clamp(.85rem,1.4vw,1.18rem)/1.3 var(--display-font); }
+.entry-toolbar img { display:block; }
+.entry-toolbar button { min-height:44px; }
+.entry-stage { position:relative; isolation:isolate; aspect-ratio:2.5; max-height:max(140px,calc(100svh - 225px)); background:#99cfca; }
+.entry-stage::after {
+  content:""; position:absolute; z-index:1; inset:0; pointer-events:none; opacity:0;
+  background:linear-gradient(0deg,#fff2d2d9 0%,#fff2d287 48%,transparent 92%);
+  transition:opacity .9s ease;
+}
+[data-entrance="greeting"] .entry-stage::after,[data-entrance="ready"] .entry-stage::after,[data-entrance="entering"] .entry-stage::after { opacity:1; }
+.entry-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:62px; padding:6px clamp(10px,2vw,22px); border-top:1px solid #c3b697; background:#fff9e9; }
+.entry-caption { margin:0; color:#315651; font:700 clamp(.82rem,1.15vw,1.03rem)/1.35 var(--display-font); }
+.entry-enter { display:inline-flex; align-items:center; justify-content:center; gap:7px; flex-shrink:0; min-height:44px; padding:7px 18px; border:0; border-radius:24px; background:#22665f; color:white; font:800 .96rem/1.3 var(--display-font); cursor:pointer; }
+.entry-enter:hover { background:#174e48; }
+.entry-enter svg { width:17px; height:17px; }
+.entry-enter[hidden],.arrival-bubble[hidden] { display:none; }
+.arrival-cast { position:absolute; z-index:2; inset:auto 8% 3%; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:end; pointer-events:none; }
+.arrival-host { position:relative; display:grid; justify-items:center; align-items:end; opacity:0; transform-origin:50% 90%; }
+.arrival-host[aria-hidden="false"] { opacity:1; }
+.arrival-figure { display:block; position:relative; width:min(100%,clamp(62px,10.5vw,150px)); aspect-ratio:1; overflow:hidden; }
+.arrival-figure img { position:absolute; inset:0 auto auto 0; display:block; height:100%; max-width:none; }
+.arrival-wave { width:800%; }
+.arrival-mascot { width:100%; }
+.arrival-name { padding:2px 8px; border:1px solid #bfad86; background:#fff9e8; color:#24483d; border-radius:8px; font:800 clamp(.68rem,1.05vw,1rem)/1.35 var(--display-font); text-align:center; }
+.arrival-bubble { position:absolute; left:50%; bottom:98%; width:max-content; max-width:min(39vw,21ch); margin:0; padding:6px 10px; border:1.5px solid #36695c; border-radius:12px; background:#fffbed; color:#21433f; font:750 clamp(.75rem,1.28vw,1.15rem)/1.32 var(--display-font); transform:translateX(-32%); }
+.arrival-bubble::after { content:""; position:absolute; left:31%; bottom:-5px; width:8px; height:8px; transform:rotate(45deg); border-right:1.5px solid #36695c; border-bottom:1.5px solid #36695c; background:#fffbed; }
+.campus-window { position:absolute; inset:0; container-type:size; overflow:hidden; background:#99cfca; }
+.campus-camera { position:absolute; inset:0; transform-origin:53% 83%; }
+.campus-world {
+  --campus-art:url("campus-exterior.webp"); position:absolute; top:50%; left:50%; width:100%; height:100%;
+  transform-origin:53% 83%; transform:translate(-50%,-50%) scale(calc(1 + .32 * var(--travel))); pointer-events:none;
+  transition:transform var(--stride-duration) var(--stride-easing);
+}
+@supports (width:1cqw) {
+  .campus-world { width:max(100cqw,250cqh); height:auto; aspect-ratio:1983/793; }
+}
+.campus-world > * { position:absolute; inset:0; width:100%; height:100%; }
+.campus-plane { background:var(--campus-art) center/100% 100% no-repeat; }
+.campus-distance,.campus-school { background-image:url("campus-courtyard.webp"); }
+.campus-plane,.campus-courtyard {
+  transform-origin:53% 83%;
+  transform:translate(calc(var(--drift-x,0%) * var(--travel)),calc(var(--drift-y,0%) * var(--travel))) scale(calc(1 + var(--growth,0) * var(--travel)));
+  transition:transform var(--stride-duration) var(--stride-easing);
+}
+.campus-courtyard { --growth:.025; }
+.campus-distance { --growth:.04; clip-path:polygon(29% 0,92% 0,92% 15%,84% 18%,61% 23%,54% 23%,52% 15.2%,48% 16%,45.3% 12.4%,30% 20.5%,24% 23%,15.8% 29%,13% 28%,12% 25%,15% 20%,21% 16%,29% 12%); }
+.campus-school { --growth:.11; clip-path:polygon(11.65% 33%,14% 31.2%,13.8% 29.5%,45.5% 12.3%,48% 17.1%,52.4% 15.3%,55.4% 24.2%,87.2% 15%,87.3% 19.2%,88.4% 19.3%,88.1% 27.4%,88.7% 27.6%,89% 45%,100% 50%,100% 100%,0 100%,0 48%,11.4% 47%); }
+.campus-paving { --drift-y:2.4%; --growth:.17; clip-path:polygon(0 90%,100% 90%,100% 100%,0 100%); }
+.campus-door {
+  transform-origin:35% 87%; transform:translateX(var(--gate-slide)) scale(calc(1 + .09 * var(--travel)));
+  background:none;
+}
+.campus-door::before,.campus-door::after { content:""; position:absolute; left:35%; width:36%; }
+.campus-door::before {
+  top:77.2%; height:10.6%;
+  background:linear-gradient(to bottom,#eee0bf 0 4%,#9a9c86 4% 9%,transparent 9% 89%,#c6c4ac 89% 95%,#8c8c77 95%),
+    repeating-linear-gradient(to right,#929784 0 .47%,#c9c8ad .47% .82%,transparent .82% 1.66%);
+}
+.campus-door::after { top:87.05%; height:1.25%; background:radial-gradient(circle,#eae3c6 0 24%,#838777 26% 47%,transparent 50%) 0 50% / 20% 100% repeat-x; }
+.campus-sign { --drift-x:-7%; --growth:.18; clip-path:polygon(0 75.3%,8% 75.3%,8% 73.4%,13.7% 73.4%,13.7% 71.6%,31.7% 71.6%,31.7% 76.4%,33.2% 76.4%,33.2% 74.8%,35.1% 74.8%,35.1% 88.1%,0 88.6%); }
+.campus-kiosk { --drift-x:7.5%; --growth:.18; clip-path:polygon(70.7% 74.8%,72.9% 74.8%,72.9% 68.5%,72% 68.2%,72% 66.4%,78.5% 64%,91.1% 65.2%,91.1% 66.9%,89.8% 67.2%,89.8% 73.5%,91.2% 73.5%,91.2% 75.3%,100% 75.3%,100% 89%,70.7% 88%); }
+.campus-tree.tree-left { --drift-x:-9%; --drift-y:1.3%; --growth:.29; clip-path:polygon(0 0,28.4% 0,27.4% 3%,25.4% 7.6%,23.6% 7.7%,22.4% 4.3%,20.5% 9%,18% 9%,20% 13%,18.8% 16.6%,16.9% 15%,15% 20%,13.2% 17.8%,11.3% 21.1%,12.8% 25.4%,11% 27.6%,8.3% 24.1%,5.4% 27.7%,5.5% 32.8%,7.6% 35.7%,7.6% 41.9%,5.7% 44.2%,5.8% 50.7%,4.4% 50.7%,4.3% 44%,2.4% 42%,2.4% 36%,4.8% 32.5%,4.8% 27.8%,2.8% 31%,0 42%); }
+.campus-tree.tree-right { --drift-x:8%; --drift-y:1.3%; --growth:.29; clip-path:polygon(100% 8%,97.7% 9%,96% 10.5%,95.4% 13.6%,93.3% 16.3%,92.7% 20%,93.5% 23%,92% 27%,90.7% 25.7%,89.2% 29.4%,89.6% 33%,91.8% 34.8%,90.4% 37.5%,91.4% 40.5%,93.3% 36%,94% 37.5%,94% 41.5%,92.5% 44.1%,92.5% 49.1%,94% 51.4%,94% 55%,95% 55%,95% 51.5%,96.3% 48.3%,96% 43%,94.5% 41.5%,94.5% 36.5%,97.9% 40%,97.9% 46%,96.4% 48.5%,96.4% 53%,97.6% 54%,97.6% 57.8%,98.5% 57.8%,98.5% 53.8%,99.8% 51.3%,99.3% 47.3%,98.2% 46%,98.2% 40.5%,100% 43%); }
+.campus-exterior { opacity:1; transition:opacity .85s ease-in-out; }
+[data-stride] .campus-exterior { opacity:0; }
+[data-stride="3"] .campus-door { --gate-slide:-17%; }
+[data-stride="4"] .campus-door { --gate-slide:-39%; }
+.campus-footprint {
+  position:absolute; display:grid; grid-template-rows:2fr 1fr; gap:8%; width:var(--sole,1%);
+  aspect-ratio:.50; left:var(--x); top:var(--y); opacity:0; transform:translate(-50%,-50%) rotate(var(--angle));
+}
+.campus-footprint::before,.campus-footprint::after { content:""; background:#935731; }
+.campus-footprint::before { border-radius:65% 50% 42% 38%; }
+.campus-footprint::after { border-radius:30% 36% 55% 55%; margin-inline:7%; }
+.campus-footprint:nth-child(1) { --x:47%; --y:94%; --angle:9deg; }
+.campus-footprint:nth-child(2) { --x:51.5%; --y:92%; --angle:-8deg; --sole:.88%; }
+.campus-footprint:nth-child(3) { --x:49.5%; --y:89.2%; --angle:8deg; --sole:.78%; }
+.campus-footprint:nth-child(4) { --x:53%; --y:86.4%; --angle:-6deg; --sole:.66%; }
+@media (prefers-reduced-motion:no-preference) {
+  [data-stride="1"] .campus-camera,[data-stride="3"] .campus-camera { animation:campus-left-step var(--stride-duration) ease-in-out; }
+  [data-stride="2"] .campus-camera,[data-stride="4"] .campus-camera { animation:campus-right-step var(--stride-duration) ease-in-out; }
+  .campus-footprint.landed { animation:campus-footfall 2.15s .27s both; }
+  .arrival-host[aria-hidden="false"] { animation:campus-welcome-in .86s cubic-bezier(.22,.78,.29,1) both; }
+  .arrival-host[data-host="green"] { --start-x:-34%; --start-y:5%; --turn:-8deg; --greeting:campus-mascot-hop 2.35s; }
+  .arrival-host[data-host="elementary"] { --start-x:-14%; --greeting:campus-welcome-sway 3.2s; --wave-duration:1.25s; }
+  .arrival-host[data-host="secondary"] { --start-x:14%; --greeting:campus-welcome-bow 4.1s; --wave-duration:1.7s; }
+  .arrival-host[data-host="aqua"] { --start-x:32%; --start-y:-16%; --turn:9deg; --greeting:campus-mascot-rock 2.9s; }
+  /* 只動角色本身，讓頭上的對話與腳下的名牌停在原位。 */
+  .arrival-host[aria-hidden="false"] .arrival-figure { transform-origin:50% 92%; animation:var(--greeting) ease-in-out infinite; }
+  .arrival-host[aria-hidden="false"] .arrival-wave { animation:campus-wave var(--wave-duration) steps(8,jump-none) infinite; }
+  [data-entrance="ready"] :is(.entry-enter,.arrival-bubble) { animation:campus-invitation .45s ease-out both; }
+  #campus-entrance[data-entrance="entering"] { animation:campus-hand-off var(--entry-fade) ease-in-out both; }
+  [data-entrance="entering"] .campus-camera { animation:campus-through-gate var(--entry-fade) ease-in both; }
+  @keyframes campus-left-step { 45% { transform:translate(-.45%,.7%) rotate(-.12deg); } }
+  @keyframes campus-right-step { 45% { transform:translate(.45%,.7%) rotate(.12deg); } }
+  @keyframes campus-footfall { 0%,100% {opacity:0} 14%,62% {opacity:.75} }
+  @keyframes campus-welcome-in { from {opacity:0;transform:translate(var(--start-x,0),var(--start-y,14%)) rotate(var(--turn,-3deg))} to {opacity:1;transform:none} }
+  @keyframes campus-wave { from {transform:translateX(0)} to {transform:translateX(-87.5%)} }
+  @keyframes campus-mascot-hop {
+    0%,100% { transform:none; }
+    18% { transform:rotate(-3deg) scale(1.055,.91); }
+    38% { transform:translateY(-8%) rotate(3deg) scale(.97,1.04); }
+    56% { transform:rotate(2deg) scale(1.045,.94); }
+    76% { transform:translateY(-3%) rotate(-2deg); }
+  }
+  @keyframes campus-welcome-sway {
+    0%,100% { transform:rotate(-1.5deg); }
+    50% { transform:translateY(-1%) rotate(2.5deg); }
+  }
+  @keyframes campus-welcome-bow {
+    0%,72%,100% { transform:none; }
+    34% { transform:rotate(2deg) scale(1.01,.94); }
+  }
+  @keyframes campus-mascot-rock {
+    0%,100% { transform:none; }
+    22% { transform:rotate(-6deg) scale(1.035,.97); }
+    49% { transform:translateY(-4%) scale(.985,1.025); }
+    76% { transform:rotate(6deg) scale(1.035,.97); }
+  }
+  @keyframes campus-invitation { from {opacity:0} to {opacity:1} }
+  @keyframes campus-through-gate { to {transform:scale(1.10)} }
+  @keyframes campus-hand-off { 0%,18% {opacity:1} 100% {opacity:0} }
+}
+.home-lead { margin-block:10px 16px; }
+.home-lead .home-clock { margin-bottom:6px; justify-content:flex-end; }
+.home-lead .booking-preview-time time { font-size:clamp(1.03rem,1.52vw,1.42rem); }
+#home-explore { grid-template-areas:"nearby schedule"; grid-template-rows:auto; align-items:start; margin:12px 0 16px; }
+#home-explore:not(:has(.nearby-panel)) { grid-template-columns:minmax(0,1fr); grid-template-areas:"schedule"; }
+.nearby-fee { display:block; margin-top:2px; color:var(--brown-ink); font-size:.78rem; font-weight:650; }
+@media (max-width:760px) {
+  #home-explore { grid-template-columns:minmax(0,1fr); grid-template-areas:"nearby" "schedule"; }
+  #campus-entrance { padding:108px 0 max(65px,env(safe-area-inset-bottom)); }
+  .entry-card { width:100%; border-inline:0; border-radius:0; }
+  .entry-stage { aspect-ratio:1.65; }
+  .arrival-cast { inset-inline:3%; bottom:3%; }
+  .arrival-name { padding:1px 4px; }
+  .home-lead .home-clock-link { min-height:25px; font-size:.75rem; }
+  .home-lead .home-clock-link time { font-size:.9rem; }
+}
+@media (max-width:600px) {
+  .entry-stage { aspect-ratio:1.4; }
+  .entry-footer { min-height:60px; }
+  .entry-enter { padding-inline:13px; font-size:.88rem; }
+  .festival-hero .festival-hero-copy { display:grid; grid-template-columns:minmax(0,1fr) auto; align-content:center; gap:3px 6px; padding:9px 12px 11px; }
+  .festival-hero-copy::before,.festival-hero-copy::after,.festival-hero .festival-invitation { display:none; }
+  .festival-hero .festival-print-label { grid-column:1; padding:2px 6px; font-size:.61rem; }
+  .festival-hero .festival-hero-copy h1 { grid-column:1; margin:0; font-size:clamp(27px,7.25vw,40px); }
+  html[lang="en"] .festival-hero .festival-hero-copy h1 { font-size:clamp(23px,6vw,34px); }
+  .festival-hero .festival-dateline { grid-column:1; gap:3px 8px; margin:0; font-size:.72rem; }
+  .festival-hero .festival-dateline svg { width:13px; height:13px; }
+  .festival-hero .welcome-links { grid-area:1/2/4/3; display:grid; grid-template-columns:auto 29px; align-items:center; gap:1px 3px; }
+  .festival-hero .guide-primary { grid-column:1/-1; min-height:32px; padding:4px 7px; font-size:.76rem; }
+  .festival-hero .guide-primary svg:first-child { display:none; }
+  .festival-hero .portal-replay { min-height:32px; padding:2px; font-size:.75rem; }
+  .festival-hero .festival-poster-frame { width:100%; background:var(--print-cream); }
+  .festival-hero .festival-poster { width:100%; height:auto; max-height:clamp(154px,28svh,244px); object-fit:contain; }
+  .festival-hero .welcome-links .festival-motion { width:29px; height:29px; grid-column:2; }
+  .home-lead { margin-block:6px 12px; }
+  html[lang="en"] .arrival-name { font-size:.59rem; }
+}
+@media (max-width:600px) and (max-height:700px) {
+  .festival-hero .festival-poster { max-height:24svh; }
+  .home-lead .panel-heading { padding-block:6px; }
+  .home-lead .booking-preview-row { padding-block:8px; }
+  .home-lead .home-clock { margin-bottom:3px; }
+}
+@media (max-width:360px) and (max-height:600px) {
+  .festival-hero .festival-print-label { display:none; }
+  .festival-hero .festival-hero-copy { padding:5px 8px; }
+  .festival-hero .festival-dateline { font-size:.69rem; line-height:1.1; gap:2px 6px; }
+  .festival-hero .welcome-links { grid-area:1/2/3/3; }
+  .festival-hero .festival-poster { max-height:21svh; }
+  .home-lead .home-festival-heading { padding-block:3px; }
+  .home-lead .home-festival-heading h2 { font-size:1.05rem; line-height:1.15; }
+  .home-lead .booking-preview-row { padding-block:4px; }
+  .home-lead .home-clock { margin-bottom:1px; }
+}
+@media (prefers-reduced-motion:reduce) { #campus-entrance,.portal-replay { display:none; } }

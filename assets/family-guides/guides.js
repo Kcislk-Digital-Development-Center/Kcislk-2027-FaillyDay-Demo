@@ -99,11 +99,14 @@
         <h1 id="hero-title">${rainbowTitle()}</h1>
         <p class="festival-invitation">${words("一起走春，來校園找台味。", "A taste of Taiwan, together on campus.")}</p>
         <div class="festival-dateline"><time datetime="2027-01-23">${icon("calendar")} 2027.01.23</time><span>${icon("pin")} ${words("林口校區", "Linkou Campus")}</span></div>
-        <a class="guide-primary" href="#directory">${icon("pin")} ${words("打開 3D 地圖", "Explore the 3D map")} ${icon("arrow")}</a>
+        <div class="welcome-links">
+          <a class="guide-primary" href="#directory">${icon("pin")} ${words("打開 3D 地圖", "Explore the 3D map")} ${icon("arrow")}</a>
+          <button class="portal-replay" type="button" data-action="replay-opening">${icon("reset")} ${words("重播開場", "Replay welcome")}</button>
+          <button class="festival-motion" type="button" data-action="toggle-festival" aria-label="${locale.t("首頁動畫")}" aria-pressed="${playing}"
+            title="${locale.t(playing ? "暫停節慶動畫" : "播放節慶動畫")}"><span class="motion-play">${icon("play")}</span><span class="motion-pause">${icon("pause")}</span></button>
+        </div>
       </div>
       <figure class="festival-poster-frame">${poster(true)}</figure>
-      <button class="festival-motion" type="button" data-action="toggle-festival" aria-label="${locale.t("首頁動畫")}" aria-pressed="${playing}"
-        title="${locale.t(playing ? "暫停節慶動畫" : "播放節慶動畫")}"><span class="motion-play">${icon("play")}</span><span class="motion-pause">${icon("pause")}</span></button>
     </section>`;
   }
 
@@ -158,7 +161,7 @@
     }).join("");
     return `<header class="plaza-heading"><div class="plaza-heading-title"><h2 id="guide-title">${words("家庭日嚮導", "Family Day guides")}</h2>
       <span>${words("點角色，展開對話", "Tap a guide to chat")}</span></div>
-      <div class="plaza-controls"><button class="plaza-replay" data-replay-step type="button" hidden>${icon("reset")}${words("重播招牌舞步","Replay signature step")}</button>
+      <div class="plaza-controls"><button class="plaza-replay" data-replay-step type="button" hidden>${icon("play")}${words("招牌舞步","Signature dance")}</button>
       <button class="plaza-motion" data-action="toggle-festival" type="button" aria-pressed="${playing}" aria-label="${words("首頁動畫與嚮導閒聊", "Home animation and guide chatter")}" title="${playing ? locale.t("暫停節慶動畫") : locale.t("播放節慶動畫")}">
       <span class="motion-play">${icon("play")}</span><span class="motion-pause">${icon("pause")}</span></button></div></header>
       <div class="guide-plaza" data-guide-plaza data-figures="still">

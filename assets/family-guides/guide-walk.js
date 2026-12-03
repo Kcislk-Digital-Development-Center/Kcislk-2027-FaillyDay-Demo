@@ -70,7 +70,7 @@
     ball.className="walk-ball";
     ball.hidden=true;
     track.append(ball);
-    let page="", home=null, observer=null, homeInView=false, navHeight=0, away=false;
+    let page="", home=null, observer=null, beforeGuideEnd=false, navHeight=0, away=false;
     let raf=0, last=0, clock=0, arrival=0, beatTime=0, beatLength=0;
     let trackWidth=0, trackHeight=0, size=0, ballSize=0, freshEntrance=true;
     let routine="", socialBag=shuffle(["duet","pass"]), stillBag=[], pair=[], seenFavouriteSet=false;
@@ -285,7 +285,7 @@
     }
     function sync() {
       const editing=document.activeElement?.matches('textarea, input:not([type="checkbox"]):not([type="radio"]), [contenteditable="true"]');
-      const visible=Boolean(page && !homeInView && !document.hidden && !away && !editing &&
+      const visible=Boolean(page && !beforeGuideEnd && !document.hidden && !away && !editing &&
         !document.fullscreenElement && !document.querySelector("dialog[open]"));
       const entering=visible && root.hidden;
       root.hidden=!visible;
@@ -313,9 +313,10 @@
 
     function checkHome() {
       const rect=home?.getBoundingClientRect();
-      const inView=Boolean(rect && rect.height && rect.bottom>0 && rect.top<document.documentElement.clientHeight-navHeight);
-      if (home && homeInView && !inView) freshEntrance=true;
-      homeInView=inView;
+      // 先讓出首頁主視覺與下一場，捲過嚮導舞台後才從頁底出場。
+      const beforeEnd=Boolean(rect && rect.height && rect.bottom>0);
+      if (home && beforeGuideEnd && !beforeEnd) freshEntrance=true;
+      beforeGuideEnd=beforeEnd;
       sync();
     }
     function observeHome() {
@@ -336,7 +337,9 @@
     }
     new ResizeObserver(updateNav).observe(nav);
     new ResizeObserver(()=>{ if (!root.hidden) { measure(); draw(); } }).observe(track);
-    if (!window.IntersectionObserver) window.addEventListener("scroll",()=>{if(home) checkHome();},{passive:true});
+    window.addEventListener("scroll",()=>{
+      if (home && (home.getBoundingClientRect().bottom>0)!==beforeGuideEnd) checkHome();
+    },{passive:true});
     new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:["open"],subtree:true});
     document.addEventListener("visibilitychange",sync);
     document.addEventListener("fullscreenchange",sync);

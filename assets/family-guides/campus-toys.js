@@ -3,11 +3,13 @@ import {
   SphereGeometry
 } from "three";
 import { posterInks } from "./poster-inks.js?v=1";
+import { createFairToys, fairActivities } from "./campus-fair.js?v=1";
 
 export const toyActions = [
   {id:"lantern",icon:"🏮",label:["點花燈","Lanterns"],title:["花燈架","Lantern arch"]},
   {id:"pinwheel",icon:"✥",label:["轉風車","Pinwheel"],title:["紙風車","Paper pinwheel"]},
-  {id:"fortune",icon:"🎋",label:["抽春籤","Draw a wish"],title:["新春籤筒","New Year wishes"]}
+  {id:"fortune",icon:"🎋",label:["抽春籤","Draw a wish"],title:["新春籤筒","New Year wishes"],speechHeight:5.5},
+  ...fairActivities
 ];
 
 const wishes=[
@@ -97,7 +99,8 @@ export function createCampusToys(size) {
     if(i===0) slip=stick;
   }
 
-  const sites={lantern,pinwheel,fortune};
+  const fair=createFairToys({site,piece,box,round,orb});
+  const sites={lantern,pinwheel,fortune,...fair.sites};
   let lit=false, swing=0, speed=0, shake=0, drawn=false, wish=-1;
   function activate(id,animate=true) {
     if(id==="lantern") {
@@ -118,8 +121,10 @@ export function createCampusToys(size) {
       slip.position.y=animate ? 1.6 : 2.76;
       return wishes[wish];
     }
+    if (fair.sites[id]) return fair.activate(id,animate);
   }
   function update(delta,animate) {
+    fair.update(delta,animate);
     if(!animate) {speed=0;swing=0;shake=0;}
     swing=Math.max(0,swing-delta*.56);
     for(const [i,s] of shades.entries()) s.rotation.z=Math.sin((1-swing)*12+i*.32)*swing*.15;

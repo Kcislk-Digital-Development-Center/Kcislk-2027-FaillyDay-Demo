@@ -2,6 +2,7 @@ import {
   BoxGeometry, CatmullRomCurve3, Color, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh,
   MathUtils, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, SphereGeometry, Vector3
 } from "three";
+import { createPerformers, fairHosts } from "./fair-performers.js?v=1";
 
 // 四條步道路線經過燈謎架、跑道、點心攤和印章桌。座標沿用場域圖的百分比。
 const walks = [
@@ -29,10 +30,10 @@ function joint(parent,x=0,y=0,z=0) {
   return pivot;
 }
 
-// 先替可轉動的關節配置衣著，再依幾何合批；四位學生共用繪圖批次。
-function createUniform(root,spec,index,part) {
+// 同一批關節可穿校服、工作圍裙或攤主背心，所有人物共用幾何繪圖批次。
+function createOutfit(root,spec,index,part) {
   const body=joint(root), head=joint(body,0,3.12,0);
-  const skin=skinTones[index], hair=hairTones[index], grey=0x495365, white=0xfffcf0;
+  const skin=skinTones[index%skinTones.length], hair=hairTones[index%hairTones.length], grey=0x495365, white=0xfffcf0;
   const oval=(p,color,x,y,z,w,h,d)=>part("oval",p,color,x,y,z,w,h,d);
   const box=(p,color,x,y,z,w,h,d)=>part("box",p,color,x,y,z,w,h,d);
   oval(head,skin,0,.22,.04,.73,.79,.63);
@@ -61,17 +62,35 @@ function createUniform(root,spec,index,part) {
 
   oval(body,white,0,2.22,.025,.66,.84,.44);
   part("cone",body,white,0,1.95,.01,.58,.62,.39);
-  for(const side of [-1,1]) {
-    box(body,0xf1eee5,side*.15,2.79,.385,.28,.24,.10).rotation.z=side*.55;
+  if (spec.toy==="garden") {
+    part("cone",head,0xd6af60,0,.92,-.02,.97,.13,.81);
+    oval(head,0xe6c97a,0,1.01,-.02,.60,.29,.54);
+    box(body,spec.bag,0,2.12,.40,.97,1.03,.12);
+    for (const side of [-1,1]) box(body,spec.bag,side*.37,2.72,.31,.11,.49,.12).rotation.z=side*.17;
+    box(body,0xa6bb77,0,1.94,.48,.48,.27,.07);
+  } else if (spec.toy==="rings") {
+    oval(head,spec.bag,0,.84,-.03,.77,.31,.65);
+    oval(head,0xedaf57,0,.80,.48,.70,.09,.46);
+    for (const side of [-1,1]) {
+      box(body,spec.bag,side*.30,2.25,.35,.43,.91,.17).rotation.z=side*.10;
+      box(body,0xffd783,side*.30,2.05,.46,.34,.085,.04);
+    }
+  } else {
+    for(const side of [-1,1]) box(body,0xf1eee5,side*.15,2.79,.385,.28,.24,.10).rotation.z=side*.55;
+    box(body,0xa32841,0,2.39,.455,.18,.68,.07);
+    box(body,0xdca649,0,2.36,.497,.18,.043,.02).rotation.z=.34;
+    box(body,0xa32841,0,2.75,.43,.17,.15,.09).rotation.z=.77;
+    box(body,0xe9e4d5,.38,2.38,.375,.27,.24,.08);
+    oval(body,0x863b7b,.38,2.43,.427,.083,.066,.023);
+    oval(body,0x00979a,.38,2.36,.427,.069,.035,.02);
+    if (spec.toy==="drum") {
+      part("cone",head,spec.bag,0,.65,-.02,.76,.15,.66);
+      box(body,spec.bag,0,2.34,.50,.19,1.30,.07).rotation.z=-.68;
+    } else {
+      box(body,spec.bag,0,2.26,-.485,.77,.78,.31);
+      for(const side of [-1,1]) box(body,spec.bag,side*.49,2.56,.197,.074,.57,.077).rotation.z=-side*.16;
+    }
   }
-  box(body,0xa32841,0,2.39,.455,.18,.68,.07);
-  box(body,0xdca649,0,2.36,.497,.18,.043,.02).rotation.z=.34;
-  box(body,0xa32841,0,2.75,.43,.17,.15,.09).rotation.z=.77;
-  box(body,0xe9e4d5,.38,2.38,.375,.27,.24,.08);
-  oval(body,0x863b7b,.38,2.43,.427,.083,.066,.023);
-  oval(body,0x00979a,.38,2.36,.427,.069,.035,.02);
-  box(body,spec.bag,0,2.26,-.485,.77,.78,.31);
-  for(const side of [-1,1]) box(body,spec.bag,side*.49,2.56,.197,.074,.57,.077).rotation.z=-side*.16;
 
   const skirt=spec.outfit==="skirt";
   if(skirt) {
@@ -97,8 +116,8 @@ function createUniform(root,spec,index,part) {
   return {body,head,legs,arms};
 }
 
-export function createCampusStudents(size,guides) {
-  const group=new Group(), students=[];
+export function createCampusStudents(size,guides,toys) {
+  const group=new Group(), students=[], helpers=[];
   const shapes={oval:new SphereGeometry(1,12,9),box:new BoxGeometry(1,1,1),
     cone:new CylinderGeometry(.77,1,1,12),skirt:new CylinderGeometry(.65,1,1,12)};
   const parts=new Map(Object.keys(shapes).map(key=>[key,[]]));
@@ -113,13 +132,13 @@ export function createCampusStudents(size,guides) {
     parts.get(type).push({pivot,color});
     return pivot;
   }
-  for(const [i,spec] of walks.entries()) {
+  for(const [i,spec] of [...walks,...(toys ? fairHosts : [])].entries()) {
     const root=new Group();
-    root.userData.studentId=spec.id;
+    root.userData[spec.toy ? "helperId" : "studentId"]=spec.id;
     group.add(root);
     const shadow=new Mesh(shadowShape,shadowInk);
     shadow.scale.set(.83,1,.55);shadow.position.y=.014;root.add(shadow);
-    const rig=createUniform(root,spec,i,part);
+    const rig=createOutfit(root,spec,i,part);
     const collider=new Mesh(pickShape,pickMaterial);
     collider.position.y=2.28;
     collider.scale.set(1.03,2.23,.82);
@@ -128,9 +147,11 @@ export function createCampusStudents(size,guides) {
     path.getPointAt(spec.start,root.position);
     path.getTangentAt(spec.start,direction);
     root.rotation.y=Math.atan2(direction.x,direction.z);
-    students.push({id:spec.id,root,rig,collider,path,speed:spec.speed,length:path.getLength(),progress:spec.start,
-      stride:i*1.6,cooldown:0,lastGuide:null,exchange:null,detour:new Vector3()});
+    const person={id:spec.id,root,rig,collider,path,speed:spec.speed,length:path.getLength(),progress:spec.start,stride:i*1.6};
+    if (spec.toy) helpers.push({...person,spec,station:toys.sites[spec.toy],workAge:null,audience:null,requested:false});
+    else students.push({...person,cooldown:0,lastGuide:null,exchange:null,watching:null,detour:new Vector3()});
   }
+  const performers=createPerformers(helpers,students,toys);
   const batches=[...parts].map(([name,instances])=>{
     const mesh=new InstancedMesh(shapes[name],material,instances.length);
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -151,6 +172,7 @@ export function createCampusStudents(size,guides) {
   }
   function interrupt(guideId) {
     for(const s of students) if(s.exchange && (!guideId || s.exchange.guide.id===guideId)) finish(s);
+    if (!guideId) performers.clearAudience();
   }
   function meet(student) {
     const origin=student.root.position;
@@ -171,10 +193,12 @@ export function createCampusStudents(size,guides) {
   function pose(student,delta) {
     const {body,head,arms,legs}=student.rig;
     const e=student.exchange, wave=e?.lines.gesture==="five", hop=e?.lines.gesture==="hop";
-    const gait=e ? (e.age<1.15 ? Math.sin(e.age*6)*Math.sin(Math.PI*e.age/1.15) : 0) : Math.sin(student.stride);
+    const watching=student.watching;
+    const gait=watching ? 0 : e ? (e.age<1.15 ? Math.sin(e.age*6)*Math.sin(Math.PI*e.age/1.15) : 0) : Math.sin(student.stride);
     const beat=e ? Math.max(0,Math.sin((e.age-.15)*Math.PI*1.03)) : 0;
     const responding=e && e.age>2.6;
     if(e) direction.subVectors(e.guide.root.position,student.root.position);
+    else if (watching) direction.subVectors(watching.root.position,student.root.position);
     else student.path.getTangentAt(student.progress,direction);
     const heading=Math.atan2(direction.x,direction.z);
     const turn=MathUtils.euclideanModulo(heading-student.root.rotation.y+Math.PI,2*Math.PI)-Math.PI;
@@ -187,8 +211,13 @@ export function createCampusStudents(size,guides) {
     arms[0].rotation.z=wave ? -.72 : -.12;
     arms[1].rotation.x=hop ? -.36-beat*.55 : gait*.44;
     arms[1].rotation.z=hop ? .58 : .12;
+    if (watching) {
+      const clap=Math.abs(Math.sin(watching.workAge*5))*.35;
+      arms[0].rotation.set(-.90,0,.40+clap);arms[1].rotation.set(-.90,0,-.40-clap);
+    }
   }
   function update(delta) {
+    performers.update(delta);
     for(const student of students) {
       if(delta>0) {
         if(student.exchange) {
@@ -197,7 +226,7 @@ export function createCampusStudents(size,guides) {
           student.root.position.lerpVectors(e.origin,e.target,MathUtils.smoothstep(e.age,0,1.15));
           if(e.age>=exchangeLength || !available.has(e.guide.phase) ||
             e.guide.root.position.distanceToSquared(student.root.position)>release*release) finish(student);
-        } else {
+        } else if (!student.watching) {
           student.progress=(student.progress+delta*student.speed/student.length)%1;
           student.path.getPointAt(student.progress,student.root.position);
           student.detour.multiplyScalar(Math.exp(-delta*3.3));
@@ -217,5 +246,5 @@ export function createCampusStudents(size,guides) {
     }
   }
   update(0);
-  return {group,students,update,interrupt};
+  return {group,students,helpers,update,interrupt,inviteHelper:performers.invite};
 }

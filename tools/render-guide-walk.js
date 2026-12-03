@@ -128,6 +128,39 @@ function pose(action, fraction, figure) {
   } else props.weight.position.set(-1.02,1.34,.31);
 }
 
+// 將校長揮手預算成透明圖集，開啟網站時播放平面動畫即可。
+export function renderWelcomeWave(id) {
+  const size = 160, frames = 8;
+  const renderer = new WebGLRenderer({ alpha:true, antialias:true, preserveDrawingBuffer:true });
+  renderer.setSize(size * 2, size * 2, false);
+  renderer.setClearColor(0, 0);
+  const scene = new Scene(), model = createGuideModels(), body = group(scene);
+  const camera = new OrthographicCamera(-2.33, 2.33, 4.42, -.24, .1, 30);
+  camera.position.z = 11;
+  const light = new DirectionalLight(0xffe8bd, 2.05);
+  light.position.set(-4, 8, 7);
+  scene.add(light, new HemisphereLight(0xfff7e3, 0xbab3a8, 1.85));
+  const rig = model.addFigure(body, id, () => {});
+  const shoulder = group(body, -.83, 2.03, .04);
+  shoulder.add(rig.rightArm);
+  rig.rightArm.position.copy(shoulder.position).multiplyScalar(-1);
+  body.rotation.y = id === "elementary" ? .16 : -.13;
+  const strip = document.createElement("canvas");
+  strip.width = size * frames;
+  strip.height = size;
+  const ctx = strip.getContext("2d");
+  for (let frame = 0; frame < frames; frame++) {
+    const beat = Math.sin(tau * frame / frames);
+    shoulder.rotation.z = -2.45 - .32 * beat;
+    body.rotation.z = .028 * beat;
+    renderer.render(scene, camera);
+    ctx.drawImage(renderer.domElement, frame * size, 0, size, size);
+  }
+  renderer.dispose();
+  renderer.forceContextLoss();
+  return strip.toDataURL("image/webp", .92);
+}
+
 export async function renderWalkSheet(id, ensemble=false) {
   const { clips,frames,partnerClips,partnerRows,passGrip }=window.FamilyDayGuideWalk;
   const actions=ensemble ? partnerClips : clips.map((clip,row)=>({name:clip.name,frames,row}));

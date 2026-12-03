@@ -4,7 +4,6 @@
   const guides = window.FamilyDayGuides;
   const { cast, topics, words } = guides;
   const local = pair => words(...pair);
-
   // 同一段閒聊的兩句要前後呼應，讓動作和台詞都能指向真正的對話對象。
   const exchanges = [
     [["green", "逛完市集，你想去哪？", "Where to after the market?"], ["aqua", "去草地！我想印紅包袋。", "The lawn! Let’s print red envelopes."]],
@@ -86,7 +85,7 @@
     let replaying=false, loadedSprites=0;
     const sprites=[], canAnimate=()=>motion.enabled || replaying;
     const danceReady=()=>sceneChecked && (plaza.dataset.figures==="live" || loadedSprites===actors.size);
-    const danceDuration=()=>replaying ? steps.signatureSeconds : steps.favouriteSeconds;
+    const danceDuration=()=>steps.favouriteSeconds;
     const danceMS=()=>danceHeld+(danceStart===null ? 0 : performance.now()-danceStart);
     const sampleDance=()=>steps.danceAt(Math.min(danceMS()/1000,danceDuration()-.001));
 

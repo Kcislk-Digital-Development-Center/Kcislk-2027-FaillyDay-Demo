@@ -8,10 +8,10 @@ import { campusSize, createCampus } from "./directory-campus.js?v=8";
 import { createFestivalDecorations } from "./directory-festival.js?v=6";
 import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=4";
 import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=11";
-import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=1";
-import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=4";
-import { bindCampusPlay } from "./assets/family-guides/campus-play.js?v=5";
-import { choosePropView } from "./assets/family-guides/prop-view.js?v=1";
+import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=2";
+import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=5";
+import { bindCampusPlay } from "./assets/family-guides/campus-play.js?v=6";
+import { choosePropView } from "./assets/family-guides/prop-view.js?v=2";
 import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=5";
 import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=3";
 
@@ -127,8 +127,8 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const decorations = createFestivalDecorations(campusSize);
   const { guides, hitAreas } = createRegionGuides(centers);
   const characters = createMapCharacters(campusSize);
-  const population = createCampusStudents(campusSize,characters.actors);
   const toys = createCampusToys(campusSize);
+  const population = createCampusStudents(campusSize,characters.actors,toys);
   const fairground = createCampusDetails(campusSize);
   const guideLayer = view.querySelector(".directory-model-labels");
   const { cast, words } = window.FamilyDayGuides;
@@ -150,7 +150,8 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     actor.button = button;
   }
   const pickTargets = characters.actors.flatMap(actor => [actor.root,actor.duty.station.group]);
-  pickTargets.push(...population.students.map(s=>s.collider),...Object.values(toys.sites));
+  const peopleColliders=[...population.students,...population.helpers].map(person=>person.collider);
+  pickTargets.push(...peopleColliders,...Object.values(toys.sites));
   scene.add(campus,fairground,decorations.group,guides,characters.group,population.group,toys.group);
 
   const camera = new OrthographicCamera(-1, 1, 1, -1, .5, 420);
@@ -190,7 +191,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const propObstacles = [
     ...sightBlockers, ...decorations.group.children.filter(node => node.isGroup),
     ...Object.values(toys.sites), ...Array.from(characters.duties.values(), duty => duty.station.group),
-    ...characters.actors.map(actor => actor.body), ...population.students.map(student => student.collider)
+    ...characters.actors.map(actor => actor.body), ...peopleColliders
   ];
   let framedExchange=null;
   const picking = new Raycaster();
@@ -217,7 +218,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const tour=createVenueTour(view,{scene,camera,centers,landmarks,landingSurfaces,roofs,campusSize,characters,redraw:redrawCharacters,signal});
   const canAnimate=()=>festivalMotion.enabled;
   const play=bindCampusPlay(view,{population,toys,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,
-    frame(point,width,height,{ prop, exchange } = {}) {
+    frame(point,width,height,{ prop, exchange, helper } = {}) {
       tour.dismiss();
       watchArrival=null;
       const target=point.clone().add(new Vector3(0,2.5,0));
@@ -225,7 +226,12 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
       let offset = overheadOffset;
       if (perspective !== "top") {
         offset = exchange ? conversationView(exchange) : new Vector3(16,54,91);
-        if (prop) offset = choosePropView(prop, offset, propObstacles);
+        if (helper) {
+          // 從操作者的側前方看，手上的動作與桌面都能入鏡。
+          const front=prop.position.clone().sub(helper.path.getPointAt(0)).setY(0).normalize();
+          offset=new Vector3(-front.z,0,front.x).multiplyScalar(78).addScaledVector(front,37).setY(65);
+        }
+        if (prop) offset = choosePropView(prop, offset, propObstacles, null, helper);
       }
       moveCamera(target,offset,framedZoom(width,height),canAnimate());
     }
@@ -616,7 +622,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     picking.setFromCamera(pointer,camera);
     let hit = picking.intersectObjects(pickTargets,true)[0]?.object;
     if (!hit && perspective === "top") hit = picking.intersectObjects(hitAreas)[0]?.object;
-    while (hit && !hit.userData.guideId && !hit.userData.stationGuide && !hit.userData.studentId && !hit.userData.toyId && !hit.userData.areaId) hit=hit.parent;
+    while (hit && !hit.userData.guideId && !hit.userData.stationGuide && !hit.userData.studentId && !hit.userData.helperId && !hit.userData.toyId && !hit.userData.areaId) hit=hit.parent;
     return hit?.userData;
   }
 
@@ -636,6 +642,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     if (!tapped || !target) return;
     if(target.toyId) play.playToy(target.toyId);
     else if(target.studentId) play.greetStudent(target.studentId);
+    else if(target.helperId) play.meetHelper(target.helperId);
     else if (target.guideId) onTalk(target.guideId);
     else if (target.stationGuide) {
       const duty=characters.duties.get(target.stationGuide);

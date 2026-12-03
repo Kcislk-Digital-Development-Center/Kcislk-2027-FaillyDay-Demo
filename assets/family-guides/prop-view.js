@@ -1,7 +1,7 @@
 import { Box3, MathUtils, Raycaster, Vector3 } from "three";
 
 // 正交鏡頭的視線互相平行。從道具與示範動作往鏡頭取樣，只在使用者要求近看時選一次角度。
-export function choosePropView(prop, preferred, obstacles, guide = null) {
+export function choosePropView(prop, preferred, obstacles, guide = null, helper = null) {
   const box = new Box3().setFromObject(prop);
   const center = box.getCenter(new Vector3());
   const size = box.getSize(new Vector3());
@@ -21,10 +21,21 @@ export function choosePropView(prop, preferred, obstacles, guide = null) {
     { point: guide.duty.station.grip.getWorldPosition(new Vector3()), owner: prop, weight: 2 },
     { point: guide.root.localToWorld(guide.head.clone()), owner: guide.body, weight: 2 }
   );
+  if (helper) {
+    const face=new Vector3(0,3.6,0);
+    samples.push(
+      { point:helper.root.position.clone().add(face),owner:helper.collider,weight:2 },
+      { point:helper.path.getPointAt(0).add(face),owner:helper.collider,weight:2 }
+    );
+  }
 
   const yaw = Math.atan2(preferred.x, preferred.z);
   const elevation = Math.atan2(preferred.y, Math.hypot(preferred.x, preferred.z));
   const candidates = [[0, 0], [-25, 0], [25, 0], [0, 14], [-45, 0], [45, 0], [-30, 18], [30, 18], [0, 28]];
+  if (helper) candidates.push([-125,0],[125,0],[-105,12],[105,12]);
+  // 風車葉片、燈籠架都有中空處。近看時也要避開整個輪廓，不能只靠網格相交。
+  const silhouettes=blockers.filter(({root})=>root!==prop && (root.userData.toyId || root.userData.stationGuide))
+    .map(({box})=>box.clone().expandByScalar(.8));
   let best = preferred, fewest = Infinity;
   for (const [turn, lift] of candidates) {
     const heading = yaw + MathUtils.degToRad(turn);
@@ -37,6 +48,7 @@ export function choosePropView(prop, preferred, obstacles, guide = null) {
     let blocked = 0;
     for (const { point, owner, weight = 1 } of samples) {
       ray.set(point, direction);
+      if (silhouettes.some(box=>ray.ray.intersectsBox(box))) blocked+=weight;
       if (blockers.some(({ root, box }) => root !== owner && ray.ray.intersectsBox(box)
         && ray.intersectObject(root, true).length > 0)) blocked += weight;
       if (blocked >= fewest) break;

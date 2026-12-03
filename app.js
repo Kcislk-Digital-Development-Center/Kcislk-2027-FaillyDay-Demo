@@ -56,7 +56,7 @@
   const accountsById = new Map([...demo.accounts, ...demo.staffAccounts].map(account => [account.id, account]));
 
   const ui = {
-    scheduleGroup: "全部", scheduleDemoEnabled: true, scheduleDemoTime: "10:40", directoryJumpHash: "",
+    scheduleGroup: "全部", scheduleDemoEnabled: true, scheduleDemoTime: "09:20", directoryJumpHash: "",
     directoryMapMode: "depth", directoryMapHash: "",
     staffSession: "", staffCode: "",
     lookupCode: null, staffMessage: "", importPreview: null, importMessage: "", mealCode: "", mealImportRows: null
@@ -477,14 +477,16 @@
       : `<span class="location home-place">${text}</span>`;
   }
 
-  function renderNearbyRow({ session, remaining, happening }) {
+  function renderNearbyRow({ session, remaining, happening, freeAvailable }) {
+    const paid = session.fee == null ? t("自費金額待公布") : t`自費 ${currency(session.fee)}／人`;
+    const fee = bookingRules.pricingFor(session) === "free" ? t("免費") : freeAvailable ? t`可用 1 席免費・${paid}` : paid;
     return `<li class="nearby-row">
       <div class="nearby-time"><time class="slot-time" datetime="${eventDate}T${session.start}:00+08:00">${icon("clock")} ${timeRange(session)}</time>
         ${happening ? `<span class="nearby-live">${t("進行中")}</span>` : ""}
       </div>
       <div class="nearby-activity">${renderWorkshopVisual(session)}<div>
         <strong class="nearby-name">${display(session.name)}</strong>
-        ${homePlace(session)}</div>
+        ${homePlace(session)}<small class="nearby-fee">${fee}</small></div>
       </div>
       <span class="nearby-seats">${t`剩 ${`<strong>${remaining}</strong>`} 席`}</span>
     </li>`;
@@ -498,7 +500,8 @@
       .filter(session => session.mode === "registration" && !sessionEnded(session, now) && !bookedIds.has(session.id)
         && (bookingRules.pricingFor(session) !== "free" || !bookingRules.freeSeatBlockedReason(session, quota)))
       .map(session => ({
-        session, remaining: bookingRules.remainingSeats(state, session), happening: inProgress(session, now)
+        session, remaining: bookingRules.remainingSeats(state, session), happening: inProgress(session, now),
+        freeAvailable: !bookingRules.freeSeatBlockedReason(session, quota)
       }))
       .filter(item => item.remaining > 0);
     const upcoming = vacancies.filter(item => !item.happening);
@@ -506,7 +509,7 @@
       .sort((left, right) => right.session.start.localeCompare(left.session.start));
     const featured = [...ongoing.slice(0, upcoming.length ? 2 : 3), ...upcoming].slice(0, 3);
     return `<aside class="nearby-panel" aria-labelledby="nearby-title">
-      ${homeFestivalHeading("nearby-title", t("還有位的活動"), "", '<span class="festival-lantern home-panel-lantern"><span></span></span>')}
+      ${homeFestivalHeading("nearby-title", t("鄰近可參加場次"), "", '<span class="festival-lantern home-panel-lantern"><span></span></span>')}
       ${featured.length ? `<ul class="nearby-list">${featured.map(renderNearbyRow).join("")}</ul>`
         : `<p class="empty">${t("目前沒有可參加的場次。")}</p>`}
     </aside>`;
@@ -549,10 +552,12 @@
 
   function renderHome(state) {
     const now = scheduleNow();
+    const overview = renderHomeOverview(state, now);
     return `${guides.hero(icon, festivalMotion.enabled)}
+    <div id="home-overview" class="home-lead" data-minute="${clockMinute(now)}">${overview.lead}</div>
     <section class="home-guides" aria-labelledby="guide-title" data-home-guides>${guides.home(icon, festivalMotion.enabled)}</section>
+    <div id="home-explore" class="home-dashboard">${overview.explore}</div>
     <section class="timeline-panel dining-card" aria-label="${t("我的餐食")}" data-family-dining="compact">${familyDiningContent(true)}</section>
-    <div id="home-overview" class="home-dashboard" data-minute="${clockMinute(now)}">${renderHomeOverview(state, now)}</div>
     <div class="quick-links">
       ${quickLink("calendar", t("全日行程"), "", "#schedule")}
       ${quickLink("pin", pages.directory, "", "#directory")}
@@ -569,16 +574,19 @@
   }
 
   function renderHomeOverview(state, now) {
-    return `<div class="home-clock">
+    const active = accountBookings(state).filter(({ session }) => !sessionEnded(session, now) && session.mode !== "archived");
+    const next = active.find(({ session, record }) => !inProgress(session, now) || record.checkedIn < record.seats) ?? active[0];
+    const clock = `<div class="home-clock">
         <a class="home-clock-link" href="#schedule">${icon("clock")} ${ui.scheduleDemoEnabled ? t("模擬時間") : t("台北時間")}
           <time datetime="${clockMinute(now)}:00+08:00">${now.time}</time></a>
-      </div>
-      <section class="timeline-panel home-booking-panel" aria-labelledby="home-bookings-title">
-        ${homeFestivalHeading("home-bookings-title", t("我的場次"), `<a class="text-link" href="#bookings">${t("查看我的報名")}</a>`)}
-        ${renderBookingPreview(state, now)}
-      </section>
-      ${renderNearbySessions(state, now)}
-      <section class="timeline-panel" id="home-schedule" aria-labelledby="home-schedule-title">${renderHomeSchedule(state, now)}</section>`;
+      </div>`;
+    const nearby = renderNearbySessions(state, now);
+    const lead = next ? `<section class="timeline-panel home-booking-panel" aria-labelledby="home-bookings-title">
+        ${homeFestivalHeading("home-bookings-title", t("我的下一場"), `<a class="text-link" href="#bookings">${t("查看我的報名")}</a>`)}
+        ${renderBookingPreview(next, now)}
+      </section>` : nearby;
+    const schedule = `<section class="timeline-panel" id="home-schedule" aria-labelledby="home-schedule-title">${renderHomeSchedule(state, now)}</section>`;
+    return { lead: clock + lead, explore: (next ? nearby : "") + schedule };
   }
 
   function renderHomeSchedule(state, now) {
@@ -605,18 +613,9 @@
       <small class="countdown-suffix">${t("後開始")}</small></strong>`;
   }
 
-  function renderBookingPreview(state, now) {
-    const records = accountBookings(state).filter(({ session }) => session.mode !== "archived");
-    if (!records.length) return `<div class="booking-preview-empty">
-      <p>${t("還沒報名手作")}</p>
-      <a class="text-link" href="#workshops">${t("去選場次")} ${icon("arrow")}</a>
-    </div>`;
-    const upcoming = records.filter(({ session }) => !sessionEnded(session, now));
-    const featured = upcoming.length ? upcoming.slice(0, 2) : records.slice(-1);
-    return `<ul class="booking-preview-list">${featured.map(({ session, record }) => {
-      const status = record.checkedIn >= record.seats ? `<strong class="booking-preview-status">${t("已報到")}</strong>`
-        : sessionEnded(session, now) ? `<span class="booking-preview-status">${t("已結束")}</span>` : renderCountdown(session, now);
-      return `<li class="booking-preview-row">
+  function renderBookingPreview({ session, record }, now) {
+    const status = record.checkedIn >= record.seats ? `<strong class="booking-preview-status">${t("已報到")}</strong>` : renderCountdown(session, now);
+    return `<div class="booking-preview-list"><div class="booking-preview-row">
         <div class="booking-preview-time">
           <time datetime="${eventDate}T${session.start}:00+08:00">${timeRange(session)}</time>
           ${status}
@@ -625,8 +624,7 @@
           <a class="booking-preview-name" href="${catalogHref("activity", { sessionId: session.id })}">${display(session.name)}</a>
           ${homePlace(session)}</div>
         </div>
-      </li>`;
-    }).join("")}</ul>`;
+      </div></div>`;
   }
 
   function filterButtons(options, activeValue, action, label) {
@@ -1618,7 +1616,11 @@
     homeStage = null;
     stopQrCamera();
     const page = currentPage();
-    if (page !== "home") guideWalk?.setPage(isFamily() && familyPages.has(page) ? page : "");
+    campusEntrance?.setPage(page);
+    if (page !== "home") {
+      const showRoamingGuides = page !== "directory" && isFamily() && familyPages.has(page);
+      guideWalk?.setPage(showRoamingGuides ? page : "");
+    }
     if (page !== "directory" && directoryMap) {
       directoryMap.destroy();
       directoryMap = null;
@@ -2393,6 +2395,7 @@
         main.querySelector('[data-action="' + action + '"]:not(:disabled)')?.focus({ preventScroll: true });
         break;
       case "qr": showQr(); break;
+      case "replay-opening": campusEntrance?.play(button); break;
       case "toggle-festival": festivalMotion.toggle(); break;
       case "guide-map": showMapGuide(button.dataset.guide); break;
       case "guide-visit":
@@ -2628,6 +2631,7 @@
     }
   }
 
+  const campusEntrance = window.FamilyDayEntrance?.create(document.getElementById("campus-entrance"), festivalMotion, icon, guides);
   const guideWalk = guideWalkRoot && window.FamilyDayGuideWalk?.create(guideWalkRoot, festivalMotion, icon, guides);
   renderHeaderLanguage();
   languagePicker.addEventListener("click", event => {
@@ -2718,7 +2722,8 @@
     const now = scheduleNow();
     const minute = clockMinute(now);
     if (!force && region.dataset.minute === minute) return;
-    if (home?.contains(document.activeElement)) return;
+    const explore = document.getElementById("home-explore");
+    if (home?.contains(document.activeElement) || explore?.contains(document.activeElement)) return;
     region.dataset.minute = minute;
     const state = readState();
 
@@ -2730,7 +2735,9 @@
       }
       updateTimetableLine();
     } else if (home) {
-      home.innerHTML = renderHomeOverview(state, now);
+      const overview = renderHomeOverview(state, now);
+      home.innerHTML = overview.lead;
+      explore.innerHTML = overview.explore;
     } else {
       nextStop.innerHTML = renderDirectoryStop(state, directoryNextStop(state, currentRoute()), now);
     }
