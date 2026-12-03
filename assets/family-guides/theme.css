@@ -1,15 +1,37 @@
 /* 與定稿海報共用的花磚、紙色與印刷色。 */
 .site-header {
+  --header-ink: #201b16;
+  --header-selected: #143b3b;
   background: var(--print-aqua);
   border-top-width: 5px;
   border-image: linear-gradient(90deg,var(--print-aqua) 0 26%,var(--print-gold) 26% 42%,var(--print-leaf) 42% 59%,var(--print-brown) 59% 74%,var(--print-coral) 74%) 1;
 }
 .header-row { border-bottom-color: #669da0; }
-.site-header .brand, .site-header .brand small, .primary-nav a, .primary-nav a svg { color: var(--primary-hover); }
-.primary-nav a[aria-current="page"]::after { background: var(--brown-ink); height: 3px; }
+.site-header .brand, .site-header .brand small, .site-header .primary-nav a,
+.site-header .language-picker button, .site-header .account-button { color: var(--header-ink); }
+.site-header .brand small { font-size: .8125rem; font-weight: 600; }
+/* 切換頁面時，深底與淺字須同時換色。 */
+.site-header .primary-nav a { border-radius: 7px; transition-property: transform; }
+.site-header .primary-nav a svg { color: inherit; stroke-width: 2; }
+.site-header .primary-nav a:hover { background: var(--primary-soft); }
+.site-header .primary-nav a[aria-current="page"], .site-header .language-picker button[aria-pressed="true"] {
+  background: var(--header-selected);
+  color: var(--on-color);
+}
+.primary-nav a[aria-current="page"]::after {
+  inset: auto 0 2px; margin-inline: auto; width: 20px; height: 3px;
+  border-bottom: 3px solid var(--print-gold); border-radius: 2px; background: none;
+}
+.site-header .language-picker, .site-header .account-button { border-color: var(--header-selected); }
 .site-header .account-button { background: var(--surface); }
 .site-header .account-button:hover { background: var(--primary-soft); }
-.site-header :focus-visible { outline-color: var(--primary-hover); }
+.site-header :focus-visible { outline-color: var(--header-ink); }
+@media (min-width: 691px) {
+  .site-header .primary-nav a { min-width: 46px; padding-inline: .55rem; }
+}
+@media (max-width: 690px) {
+  .site-header .primary-nav a[aria-current="page"]:focus-visible { outline-color: var(--print-gold); }
+}
 .brand-mark { padding: 4px; background: var(--surface); border: 1px solid var(--line); }
 .brand-mark img { width: 100%; height: 100%; object-fit: contain; }
 .festival-hero {
