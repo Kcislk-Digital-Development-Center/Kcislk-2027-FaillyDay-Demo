@@ -10,6 +10,13 @@
   padding-inline: max(8px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right));
 }
 .walk-track { position: relative; height: 100%; min-width: 0; overflow: hidden; }
+.walk-controls { display:flex; flex-direction:column; align-self:end; align-items:center; }
+.walk-sound { position:relative; display:grid; place-items:center; width:44px; height:40px; color:var(--primary-hover); pointer-events:auto; }
+.walk-sound input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.walk-sound svg { width:35px; height:35px; padding:8px; border:1px solid var(--green-line); border-radius:50%; background:var(--surface); }
+.walk-sound input:checked + svg { color:var(--surface); background:var(--primary); }
+.walk-sound input:focus-visible + svg { outline:2px solid var(--primary); outline-offset:2px; }
+.walk-sound input:checked + svg .sound-off, .walk-sound input:not(:checked) + svg .sound-on { display:none; }
 .walk-actor {
   position: absolute; inset: auto auto 1px 0; width: var(--walk-figure); aspect-ratio: 1;
   transform-origin: center bottom; will-change: transform;
@@ -48,7 +55,7 @@ body:has(.guide-walk:not([hidden])) .toast { bottom: calc(var(--walk-height) + v
   :root { --walk-height: 86px; }
   .walk-inner { gap: 0; padding-inline: max(3px,env(safe-area-inset-left)) max(4px,env(safe-area-inset-right)); }
 }
-@media (max-height: 520px) { :root { --walk-height: 60px; } }
+@media (max-height: 520px) { :root { --walk-height: 60px; } .walk-controls { flex-direction:row; align-items:end; } }
 @media print {
   .guide-walk { display: none; }
   body[data-walk-page] .main { padding-block-end: 0; }

@@ -169,10 +169,12 @@
     }).join("");
     return `<header class="plaza-heading"><div class="plaza-heading-title"><h2 id="guide-title">${words("家庭日嚮導", "Family Day guides")}</h2>
       <span>${words("點角色，展開對話", "Tap a guide to chat")}</span></div>
-      <div class="plaza-controls"><button class="plaza-replay" data-replay-step type="button" hidden>${icon("play")}${words("招牌舞步","Signature dance")}</button>
+      <div class="plaza-controls">
+      <button class="button button-outline button-small plaza-shuffle" type="button" data-rpg="shuffle-dance" aria-controls="guide-stage">${icon("shuffle")}${words("隨機舞蹈", "Random dance")}</button>
+      ${window.FamilyDayDanceSound?.setting() || ""}
       <button class="plaza-motion" data-action="toggle-festival" type="button" aria-pressed="${playing}" aria-label="${words("首頁動畫與嚮導閒聊", "Home animation and guide chatter")}" title="${playing ? locale.t("暫停節慶動畫") : locale.t("播放節慶動畫")}">
       <span class="motion-play">${icon("play")}</span><span class="motion-pause">${icon("pause")}</span></button></div></header>
-      <div class="guide-plaza" data-guide-plaza data-figures="still">
+      <div class="guide-plaza" id="guide-stage" data-guide-plaza data-figures="still">
         <div class="plaza-landscape" aria-hidden="true"><i class="plaza-cloud"></i><i class="plaza-hills"></i><i class="plaza-ground"></i>
           <span class="plaza-pennants">${Array.from({length:7}, () => "<i></i>").join("")}</span></div>
         <div class="plaza-speech-lane" id="plaza-speech" aria-labelledby="rpg-speaker" role="group" hidden>

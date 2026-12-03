@@ -11,12 +11,12 @@
   const { zones: directory, mapRegions: sourceRegions } = window.FamilyDayDirectory;
   const guideWalkRoot = document.getElementById("guide-walk");
   const oldFooter = document.querySelector(".site-footer");
-  const hasGuideLayout = guideWalkRoot && window.FamilyDayGuideWalk?.signatureSeconds && !oldFooter;
+  const hasGuideLayout = guideWalkRoot && window.FamilyDayGuideWalk?.automaticDanceDelay && !oldFooter;
   // 分享網址可能暫存舊 HTML。保留語言與所在頁面，最多重新載入一次。
   if (!hasGuideLayout || !sourceRegions[0]?.[4]?.narrowLabel) {
     const url = new URL(location.href);
-    if (url.searchParams.get("layout") !== "classic-step-2") {
-      url.searchParams.set("layout", "classic-step-2");
+    if (url.searchParams.get("layout") !== "guide-minute-1") {
+      url.searchParams.set("layout", "guide-minute-1");
       location.replace(url.href);
       return;
     }
@@ -99,6 +99,7 @@
     arrow: '<path d="m9 6 6 6-6 6"/>',
     play: '<path d="m8 5 11 7-11 7Z"/>',
     pause: '<path d="M9 5v14m6-14v14"/>',
+    shuffle: '<path d="M3 6h3c4.5 0 7.5 12 12 12h3m-3-3 3 3-3 3M3 18h3c1.6 0 3-1.6 4.3-3.7M14 9.7C15.3 7.6 16.5 6 18 6h3m-3-3 3 3-3 3"/>',
     pin: '<path d="M20 10c0 5-8 10-8 10s-8-5-8-10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2"/>',
     book: '<path d="M3 5.5c3-1.2 6.2-.9 9 1.1 2.8-2 6-2.3 9-1.1v13c-3-1.2-6.2-.9-9 1.1-2.8-2-6-2.3-9-1.1zM12 6.6v13"/>',
     ticket: '<path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V8Z"/><path d="M14 6v2m0 3v2m0 3v2"/>',

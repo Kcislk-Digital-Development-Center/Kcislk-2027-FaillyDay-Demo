@@ -1,6 +1,6 @@
 import { DirectionalLight, Group, HemisphereLight, OrthographicCamera, Scene, Vector2, Vector3, WebGLRenderer } from "three";
 import { createGuideModels } from "./guide-models.js?v=7";
-import { createFavouriteDance, favouritePose } from "./dance-poses.js?v=2";
+import { createFavouriteDance, favouritePose } from "./dance-poses.js?v=4";
 
 const restingAngles = { green: .24, elementary: .16, secondary: -.13, aqua: -.24 };
 
@@ -91,7 +91,7 @@ export function createHomeScene(plaza, sampleDance) {
       const { id, body, rig, shoulder, mouth } = figure;
       figure.dance.setActive(Boolean(pose));
       if (pose) {
-        const mirror=!step.inProfile && index%2===1;
+        const mirror=step.mirrorAlternates && index%2===1;
         figure.dance.apply(pose,mirror);
         mouth.scale.y=1;
         aimEyes(figure,gazeBlend,pose.gazeX*(mirror ? -1 : 1));

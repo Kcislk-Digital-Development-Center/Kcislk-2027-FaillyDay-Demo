@@ -1,9 +1,9 @@
 import { CylinderGeometry, DirectionalLight, Group, HemisphereLight, OrthographicCamera, Scene, WebGLRenderer } from "three";
 import { createGuideModels } from "../assets/family-guides/guide-models.js?v=7";
 import { posterInks as ink } from "../assets/family-guides/poster-inks.js";
-import { createEnsemblePose } from "./ensemble-poses.js";
+import { createEnsemblePose } from "./ensemble-poses.js?v=2";
 
-// renderWalkSheet(id) 輸出獨舞圖集。傳入 true 則輸出同角色的 -ensemble.webp 互動圖集。
+// renderWalkSheet(id) 輸出獨舞圖集，true 輸出互動圖集，傳入曲目代號則輸出該首舞蹈。
 // 執行時網頁只播放透明圖集，開啟時間表或地圖都不必再建立 WebGL 畫布。
 const tau = 2 * Math.PI;
 const teal = 0x205d63, paper = 0xfff1cc, dark = 0x433933;
@@ -162,8 +162,10 @@ export function renderWelcomeWave(id) {
 }
 
 export async function renderWalkSheet(id, ensemble=false) {
-  const { clips,frames,partnerClips,partnerRows,passGrip }=window.FamilyDayGuideWalk;
-  const actions=ensemble ? partnerClips : clips.map((clip,row)=>({name:clip.name,frames,row}));
+  const { clips,frames,partnerClips,partnerRows,passGrip,songClips }=window.FamilyDayGuideWalk;
+  const song=songClips.find(clip=>clip.name===ensemble);
+  if (typeof ensemble==="string" && !song) throw new Error("找不到舞蹈曲目 "+ensemble);
+  const actions=song ? [song] : ensemble ? partnerClips : clips.map((clip,row)=>({name:clip.name,frames,row}));
   const tile=ensemble ? 128 : 144;
   const renderer=new WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});
   renderer.setSize(tile*1.5,tile*1.5,false);
@@ -191,7 +193,7 @@ export async function renderWalkSheet(id, ensemble=false) {
     animate=(action,fraction)=>pose(action,fraction,figure);
   }
   const sheet=document.createElement("canvas");
-  sheet.width=tile*frames; sheet.height=tile*(ensemble ? partnerRows : clips.length);
+  sheet.width=tile*frames; sheet.height=tile*(song ? Math.ceil(song.frames/frames) : ensemble ? partnerRows : clips.length);
   const context=sheet.getContext("2d");
   context.imageSmoothingQuality="high";
   try {

@@ -66,35 +66,58 @@
     const ink = speech.querySelector("[data-line-ink]"), rest = speech.querySelector("[data-line-rest]");
     const readButton = panel.querySelector("[data-rpg=read]"), voiceNote = panel.querySelector("[data-voice-note]");
     const announce = section.querySelector("[data-rpg-announce]");
-    const replayButton=section.querySelector("[data-replay-step]");
     const actors = new Map([...plaza.querySelectorAll(".plaza-actor")].map((button, index) => [button.dataset.guide, {
       button, index, spot: button.closest(".plaza-spot"), bubble: button.closest(".plaza-spot").querySelector("[data-aside]")
     }]));
     const lifetime = new AbortController(), events = { signal: lifetime.signal };
     const synth = window.speechSynthesis;
     const steps = window.FamilyDayGuideWalk;
-    const hasDance = typeof steps?.ensembleSrc === "function";
-    if (replayButton) replayButton.hidden=!hasDance;
+    const hasDance = typeof steps?.automaticDanceDelay === "function" && typeof steps.nextDance === "function";
+    const music = window.FamilyDayDanceSound;
+    const pauseButton = section.querySelector(".plaza-motion");
+    section.querySelector('[data-rpg="shuffle-dance"]').disabled = !hasDance;
     readButton.hidden = !synth || typeof window.SpeechSynthesisUtterance !== "function";
     let scene = null, requested = false, sceneChecked = false, inView = !window.IntersectionObserver;
-    let episode = 0, beat = hasDance ? 2 : 0, idleTimer = 0;
+    let episode = 0, lineIndex = 0, idleTimer = 0;
     let chat = null, delivering = false, talkTimer = 0, inkFrame = 0;
     let voiceEnabled = false, utterance = null;
-    const visible = () => inView && !document.hidden && !dialog.open;
+    let away=false;
+    const visible = () => inView && !away && !document.hidden && !dialog.open && !document.body.hasAttribute("data-campus-open");
     let danceStart=null, danceHeld=0, spriteFrame=0, paintedFrame=-1;
-    let replaying=false, loadedSprites=0;
-    const sprites=[], canAnimate=()=>motion.enabled || replaying;
-    const danceReady=()=>sceneChecked && (plaza.dataset.figures==="live" || loadedSprites===actors.size);
-    const danceDuration=()=>steps.favouriteSeconds;
+    let dance=null, spriteSheet=null, loadedSprites=0, sheetGeneration=0;
+    let playOnce = false;
+    const motionAllowed = () => motion.enabled || playOnce;
+    const sprites=[];
+    const danceReady=()=>dance && sceneChecked && (plaza.dataset.figures==="live" || (spriteSheet===dance.sheet && loadedSprites===actors.size));
     const danceMS=()=>danceHeld+(danceStart===null ? 0 : performance.now()-danceStart);
-    const sampleDance=()=>steps.danceAt(Math.min(danceMS()/1000,danceDuration()-.001));
+    const danceTime=()=>danceMS()/1000;
+    const sampleDance=()=>dance.sample(Math.min(danceTime(),dance.seconds-.001));
+
+    // 停用自動動畫時，手動點播只播放這一首。舞台上的暫停鍵也能隨時中止。
+    function setPlayOnce(value) {
+      if (playOnce === value) return;
+      playOnce = value;
+      pauseButton.setAttribute("aria-pressed", String(motionAllowed()));
+      const label = playOnce ? words("暫停這支舞", "Pause this dance") : words("首頁動畫與嚮導閒聊", "Home animation and guide chatter");
+      pauseButton.setAttribute("aria-label", label);
+      pauseButton.title = playOnce ? label : window.FamilyDayI18n.t(motion.enabled ? "暫停節慶動畫" : "播放節慶動畫");
+    }
 
     function updateDanceClock(cue,animate) {
-      if (!cue.dance) { danceHeld=0; danceStart=null; }
-      else if (animate && danceStart===null) danceStart=performance.now();
-      else if (!animate && danceStart!==null) { danceHeld=danceMS(); danceStart=null; }
-      plaza.toggleAttribute("data-dancing",Boolean(cue.dance && animate));
-      if (!plaza.hasAttribute("data-dancing")) delete plaza.dataset.danceStep;
+      const onStage=Boolean(cue.dance && animate);
+      if (onStage) {
+        plaza.dataset.routine=dance.id;
+        music?.follow(plaza,dance,danceTime,sync);
+      } else {
+        delete plaza.dataset.routine;
+        delete plaza.dataset.danceStep;
+        music?.release(plaza);
+      }
+      const running=onStage && !music?.waiting(plaza);
+      if (chat || !dance) { danceHeld=0; danceStart=null; }
+      else if (running && danceStart===null) danceStart=performance.now();
+      else if (!running && danceStart!==null) { danceHeld=danceMS(); danceStart=null; }
+      plaza.toggleAttribute("data-dancing",onStage);
     }
 
     // 沒有 WebGL 或繪圖環境中斷時，才載入同一支舞的透明圖集。
@@ -103,32 +126,46 @@
       const step=sampleDance(), key=step.row*steps.frames+step.frame;
       if (key!==paintedFrame) {
         paintedFrame=key;
-        const position=(100*step.frame/(steps.frames-1))+"% "+(100*step.row/(steps.partnerRows-1))+"%";
+        const rows=dance.sheet.rows;
+        const position=(100*step.frame/(steps.frames-1))+"% "+(100*step.row/(rows-1))+"%";
         for (const sprite of sprites) sprite.style.backgroundPosition=position;
         plaza.dataset.danceStep=step.name;
+        plaza.toggleAttribute("data-mirror-alternates",step.mirrorAlternates);
       }
       spriteFrame=requestAnimationFrame(drawSprites);
     }
     function syncSprites() {
-      const wantSprites=sceneChecked && visible() && canAnimate() && currentCue().dance && plaza.dataset.figures!=="live";
-      if (wantSprites && !sprites.length) for (const [id,{button}] of actors) {
-        const sprite=document.createElement("span"), image=new Image();
-        sprite.className="plaza-dance-sprite";
-        sprite.setAttribute("aria-hidden","true");
-        sprite.style.backgroundSize=(steps.frames*100)+"% "+(steps.partnerRows*100)+"%";
-        button.querySelector(".plaza-figure").append(sprite);
-        sprites.push(sprite);
-        const settled=()=>{
-          if (lifetime.signal.aborted) return;
-          if (image.naturalWidth) {
-            sprite.style.backgroundImage='url("'+image.src+'")';
-            sprite.dataset.ready="";
+      const wantSprites=dance && sceneChecked && visible() && motionAllowed() && currentCue().dance && plaza.dataset.figures!=="live";
+      if (wantSprites && spriteSheet!==dance.sheet) {
+        const rows=dance.sheet.rows;
+        const generation=++sheetGeneration;
+        spriteSheet=dance.sheet;
+        loadedSprites=0;
+        paintedFrame=-1;
+        for (const [id,{button,index}] of actors) {
+          let sprite=sprites[index];
+          if (!sprite) {
+            sprite=document.createElement("span");
+            sprite.className="plaza-dance-sprite";
+            sprite.setAttribute("aria-hidden","true");
+            button.querySelector(".plaza-figure").append(sprite);
+            sprites[index]=sprite;
           }
-          if (++loadedSprites===actors.size) sync();
-        };
-        image.onload=settled;
-        image.onerror=settled;
-        image.src=steps.ensembleSrc(id);
+          delete sprite.dataset.ready;
+          sprite.style.backgroundSize=(steps.frames*100)+"% "+(rows*100)+"%";
+          const image=new Image();
+          const settled=()=>{
+            if (lifetime.signal.aborted || generation!==sheetGeneration) return;
+            if (image.naturalWidth) {
+              sprite.style.backgroundImage='url("'+image.src+'")';
+              sprite.dataset.ready="";
+            }
+            if (++loadedSprites===actors.size) sync();
+          };
+          image.onload=settled;
+          image.onerror=settled;
+          image.src=dance.sheet.src(id);
+        }
       }
       if (!wantSprites || !plaza.hasAttribute("data-dancing")) {
         cancelAnimationFrame(spriteFrame); spriteFrame=0; paintedFrame=-1;
@@ -139,8 +176,7 @@
 
     function currentCue() {
       if (chat) return { speaker: chat.speaker, partner: chat.partner, speaking: delivering || Boolean(utterance), line: "" };
-      if (beat === 2 && canAnimate()) return { speaker:"", partner:"", speaking:false, line:"", dance:hasDance };
-      const lineIndex=beat===2 ? 0 : beat;
+      if (dance && motionAllowed()) return { speaker:"", partner:"", speaking:false, line:"", dance:true };
       const pair = exchanges[episode], [speaker, zh, en] = pair[lineIndex];
       return { speaker, partner: pair[1-lineIndex][0], speaking: true, line: words(zh, en) };
     }
@@ -158,7 +194,7 @@
         const text = leads && !chat ? cue.line : "";
         if (bubble.textContent !== text) bubble.textContent = text;
       }
-      const animate=visible() && canAnimate();
+      const animate=visible() && motionAllowed();
       updateDanceClock(cue,animate && danceReady());
       scene?.setState(animate,cue);
       syncSprites();
@@ -220,7 +256,12 @@
     function sync() {
       clearTimeout(idleTimer);
       if (lifetime.signal.aborted) return;
-      const onScreen = visible(), animate = onScreen && canAnimate();
+      const onScreen = visible(), animate = onScreen && motionAllowed();
+      if (!chat && (!dance || !animate) && announce.textContent) announce.textContent = "";
+      if (animate && !chat && hasDance && (!dance || danceStart === null) && steps.automaticDanceDelay() === 0) {
+        danceHeld = 0;
+        dance = steps.nextDance(dance);
+      }
       plaza.toggleAttribute("data-chat-open", dialog.open);
       plaza.toggleAttribute("data-animated", animate);
       if (!onScreen) stopReading();
@@ -228,7 +269,7 @@
       paintCast();
       if (onScreen && !requested) {
         requested = true;
-        import("./home-scene.js?v=7").then(({ createHomeScene }) => {
+        import("./home-scene.js?v=9").then(({ createHomeScene }) => {
           if (lifetime.signal.aborted) return;
           scene = createHomeScene(plaza,sampleDance);
         }).catch(() => { plaza.dataset.figures = "still"; }).finally(()=>{
@@ -237,15 +278,19 @@
           sync();
         });
       }
-      if (!chat && animate && (beat!==2 || !hasDance || danceReady())) {
-        const delay = beat===2 && hasDance ? Math.max(40,danceDuration()*1000-danceMS())
-          : beat===2 ? 7400 : 5100+Math.random()*900;
+      if (!chat && animate && !music?.waiting(plaza) && (!dance || danceReady())) {
+        const delay = dance ? Math.max(20,dance.seconds*1000-danceMS()) : 5100+Math.random()*900;
+        const untilDance = !dance && hasDance ? steps.automaticDanceDelay() : Infinity;
         idleTimer = setTimeout(() => {
-          replaying=false;
-          beat = (beat + 1) % 3;
-          if (beat === 2) episode = (episode + 1) % exchanges.length;
+          if (dance) {
+            dance=null;
+            setPlayOnce(false);
+          } else if (delay <= untilDance) {
+            lineIndex = 1 - lineIndex;
+            if (lineIndex === 0) episode = (episode + 1) % exchanges.length;
+          }
           sync();
-        }, delay);
+        }, Math.min(delay, untilDance));
       }
     }
 
@@ -274,12 +319,12 @@
       if (!Object.hasOwn(cast, source)) return;
       const guide = cast[source];
       if (topic && !guide.topics.includes(topic)) return;
+      setPlayOnce(false);
       const branch = followups[topic];
       const friend = branch?.pair.find(id => id !== source) || "";
       const reply = phase === "reply", speaker = reply ? friend : source;
       const speakerName = local(cast[speaker].name);
       const line = reply ? local(branch.line) : guides.lineFor(source, topic, getContext());
-      replaying=false;
       stopReading();
       clearTimeout(talkTimer);
       chat = { source, topic, phase, speaker, partner: reply ? source : friend, line };
@@ -333,7 +378,8 @@
       speech.hidden = true;
       panel.hidden = true;
       announce.textContent = "";
-      beat = hasDance ? 2 : 0;
+      lineIndex = 0;
+      dance=null;
       episode = (episode + 1) % exchanges.length;
       sync();
       if (focusTarget) {
@@ -342,16 +388,31 @@
       }
     }
 
+    function playRandomDance() {
+      const next = steps.nextDance(dance);
+      if (chat) leave(null);
+      music?.release(plaza);
+      dance = next;
+      danceStart = null;
+      danceHeld = 0;
+      paintedFrame = -1;
+      setPlayOnce(!motion.enabled);
+      if (!inView) plaza.scrollIntoView({ block: "nearest", behavior: "instant" });
+      sync();
+      const title = local(dance.title);
+      announce.textContent = words("四位嚮導正在跳〈" + title + "〉。", "The four guides are dancing to " + title + ".");
+    }
+
     section.addEventListener("click", event => {
       const button = event.target.closest("button");
       if (!button || dialog.open) return;
-      if (button===replayButton && hasDance) {
-        if (chat) leave(null);
-        beat=2;
-        replaying=true;
-        danceHeld=0;
-        danceStart=null;
-        if (!inView) plaza.scrollIntoView({block:"nearest",behavior:"instant"});
+      if (button.dataset.rpg === "shuffle-dance") {
+        playRandomDance();
+        return;
+      }
+      if (button === pauseButton && playOnce) {
+        event.stopPropagation();
+        setPlayOnce(false);
         sync();
         return;
       }
@@ -390,29 +451,34 @@
 
     // 至少四分之一的舞台入鏡才開舞，避免訪客還在讀首頁時錯過第一輪。
     const viewport = window.IntersectionObserver && new IntersectionObserver(([entry]) => {
-      inView=entry.isIntersecting && entry.intersectionRatio>=.25;
-      if (!entry.isIntersecting && !chat && !replaying) {
-        beat=hasDance ? 2 : 0;
-        danceStart=null; danceHeld=0;
+      const visibleEnough = entry.isIntersecting && entry.intersectionRatio >= .25;
+      if (inView && !visibleEnough) {
+        dance = null;
+        setPlayOnce(false);
       }
+      inView = visibleEnough;
       sync();
     },{threshold:[0,.25]});
     viewport?.observe(plaza);
     const modal = new MutationObserver(sync);
     modal.observe(dialog, { attributes: true, attributeFilter: ["open"] });
+    modal.observe(document.body,{attributes:true,attributeFilter:["data-campus-open"]});
     const graphics = new MutationObserver(sync);
     graphics.observe(plaza,{attributes:true,attributeFilter:["data-figures"]});
     document.addEventListener("visibilitychange", sync, events);
     window.addEventListener("pagehide", event => {
+      away=true;
       // 瀏覽器快取整頁前先收合，按上一頁回來時從四位嚮導開始。
       if (event.persisted && chat) leave(null);
-      else stopReading();
+      sync();
     }, events);
-    motion.subscribe(()=>{ replaying=false; sync(); }, events);
+    window.addEventListener("pageshow",()=>{ away=false; sync(); },events);
+    motion.subscribe(() => { setPlayOnce(false); sync(); }, events);
     sync();
     return {
       destroy() {
         lifetime.abort();
+        music?.release(plaza);
         clearTimeout(idleTimer);
         clearTimeout(talkTimer);
         cancelAnimationFrame(inkFrame);

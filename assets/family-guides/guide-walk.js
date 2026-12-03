@@ -24,17 +24,63 @@
   const phraseSeconds=bar/2, signatureCycle=.48, signatureSeconds=8*signatureCycle;
   const favouriteSeconds=signatureSeconds+(favouriteSteps.length-1)*phraseSeconds;
   const ensembleSrc = id => "assets/family-guides/walk/" + id + "-ensemble.webp?v=" + (id === "elementary" ? 4 : 2);
-  function danceAt(seconds) {
+  // 單曲圖集從第零列起算，舞台和頁底都依同一段音檔的播放時間取格。
+  const songClips = [
+    { name:"catch-catch", title:"Catch Catch", seconds:13.061224, frames:168, row:0, audio:"catch-catch-chorus.mp3" },
+    { name:"sorry-sorry", title:"Sorry Sorry", seconds:19.043265, frames:240, row:0, audio:"sorry-sorry.mp3" }
+  ];
+  const chorus=songClips[0];
+  const chorusRows=Math.ceil(chorus.frames/frames);
+  for (const clip of songClips) partnerByName.set(clip.name,clip);
+  function songFrame(clip,seconds) {
+    const phase=Math.max(0,Math.min(1,seconds/clip.seconds));
+    const index=Math.min(clip.frames-1,Math.floor(phase*clip.frames));
+    return {name:clip.name,phase,mirrorAlternates:false,frame:index%frames,row:Math.floor(index/frames)};
+  }
+  function medleyAt(seconds) {
     const time=Math.max(0,seconds)%favouriteSeconds;
     const inProfile=time<signatureSeconds;
     const afterOpening=Math.max(0,time-signatureSeconds);
     const phrase=inProfile ? 0 : Math.min(favouriteSteps.length-1,1+Math.floor(afterOpening/phraseSeconds));
     const name=favouriteSteps[phrase], clip=partnerByName.get(name);
     const phase=inProfile ? (time/signatureCycle)%1 : (afterOpening%phraseSeconds*(name==="cross-knee" ? 2 : 3)/phraseSeconds)%1;
-    return {name,phase,inProfile,frame:Math.floor(phase*clip.frames),row:clip.row};
+    return {name,phase,inProfile,mirrorAlternates:!inProfile,frame:Math.floor(phase*clip.frames),row:clip.row};
+  }
+  // 舞台和頁底共用曲目、拍點與圖集。每輪洗牌後，每支完整舞都會出現一次。
+  const originalGroove = { file:"assets/family-guides/music/festival-groove.mp3" };
+  const library = [
+    { id:"festival-medley", title:["家庭日組曲","Family Day Medley"], seconds:favouriteSeconds, sample:medleyAt,
+      sheet:{ key:"partner", rows:partnerRows, src:ensembleSrc },
+      music:originalGroove },
+    ...songClips.map(clip=>({
+      id:clip.name, title:[clip.title,clip.title], seconds:clip.seconds, sample:seconds=>songFrame(clip,seconds),
+      sheet:{ key:clip.name, rows:Math.ceil(clip.frames/frames), src:id=>"assets/family-guides/walk/"+id+"-"+clip.name+".webp" },
+      music:{ file:"assets/family-guides/music/"+clip.audio }
+    }))
+  ];
+  const automaticInterval = 60_000;
+  let nextAutomaticAt = null;
+  // 首頁舞台與頁底共用下一次開舞時間。離開畫面時不累積待播場次。
+  function automaticDanceDelay() {
+    const now = performance.now();
+    nextAutomaticAt ??= now + automaticInterval;
+    return Math.max(0, nextAutomaticAt - now);
+  }
+  function deferAutomaticDance() {
+    nextAutomaticAt = performance.now() + automaticInterval;
+  }
+  let danceBag=[];
+  function nextDance(current) {
+    deferAutomaticDance();
+    // 點按換曲時，只有正在演出的曲目可抽就重新洗牌。
+    if (!danceBag.some(track => track !== current)) danceBag = shuffle(library);
+    const last = danceBag.length - 1;
+    const index = last > 0 && danceBag[last] === current ? last - 1 : last;
+    return danceBag.splice(index, 1)[0];
   }
   const passSeconds = 3.0;
-  const sceneLengths={medley:favouriteSeconds+bar,duet:bar*2,pass:passSeconds*2};
+  const freestyleTrack = { seconds:bar, music:originalGroove };
+  const sceneLengths={duet:bar*2,pass:passSeconds*2,freestyle:freestyleTrack.seconds};
   const release = .14, caught = .42;
   const clamp = x => Math.max(0, Math.min(1, x));
   const smooth = x => x*x*(3-2*x);
@@ -63,6 +109,7 @@
 
   function create(root, motion, icon, guides) {
     const track=root.querySelector(".walk-track"), toggle=root.querySelector("button");
+    const soundSwitch=root.querySelector("[data-dance-sound]");
     const nav=document.querySelector(".primary-nav");
     toggle.innerHTML=icon("pause")+icon("play");
     const actors=[];
@@ -71,10 +118,25 @@
     ball.hidden=true;
     track.append(ball);
     let page="", home=null, observer=null, beforeGuideEnd=false, navHeight=0, away=false;
-    let raf=0, last=0, clock=0, arrival=0, beatTime=0, beatLength=0;
+    let raf=0, last=0, clock=0, arrival=0, beatTime=0, beatLength=0, beatStarted=0;
     let trackWidth=0, trackHeight=0, size=0, ballSize=0, freshEntrance=true;
-    let routine="", socialBag=shuffle(["duet","pass"]), stillBag=[], pair=[], seenFavouriteSet=false;
-    let danceEnding=Math.random()<.5 ? "step-clap" : "kick-step";
+    let routine="", socialBag=[], performanceBag=[], stillBag=[], pair=[], dance=null;
+    let freestyleStep="step-clap";
+    const music=window.FamilyDayDanceSound;
+    const danceTime=()=>Math.max(0,beatTime-.64);
+
+    function loadSheet(actor,kind,src) {
+      if (kind in actor.atlas) return;
+      actor.atlas[kind]=null;
+      const img=new Image();
+      img.onload=()=>{
+        actor.atlas[kind]=img.src;
+        actor.settled.add(kind);
+        if (!root.hidden && actor.activity) draw();
+      };
+      img.onerror=()=>{ actor.settled.add(kind); };
+      img.src=src;
+    }
 
     function buildCast() {
       for (const id of ids) {
@@ -89,18 +151,10 @@
         sprite.append(portrait);
         node.append(shadow,sprite);
         track.append(node);
-        const actor={ node,sprite,portrait,atlas:{}, frameKey:"", mascot:id==="green" || id==="aqua" };
+        const actor={ id,node,sprite,portrait,atlas:{},settled:new Set(),frameKey:"",mascot:id==="green" || id==="aqua" };
         actors.push(actor);
-        for (const kind of ["solo","partner"]) {
-          const img=new Image();
-          img.onload=()=>{
-            actor.atlas[kind]=img.src;
-            if (kind==="partner") actor.partnerSettled=true;
-            if (!root.hidden && actor.activity) draw();
-          };
-          img.onerror=()=>{ if (kind==="partner") actor.partnerSettled=true; };
-          img.src = kind === "partner" ? ensembleSrc(id) : "assets/family-guides/walk/" + id + ".webp" + (id === "elementary" ? "?v=3" : "");
-        }
+        loadSheet(actor,"solo","assets/family-guides/walk/"+id+".webp"+(id==="elementary" ? "?v=3" : ""));
+        loadSheet(actor,"partner",ensembleSrc(id));
       }
     }
 
@@ -115,14 +169,13 @@
     }
 
     function nextSocial() {
-      if (!seenFavouriteSet) return "medley";
-      if (!socialBag.length) socialBag=shuffle(["medley","duet","pass"]);
+      if (!socialBag.length) socialBag=shuffle(["duet","pass"]);
       return socialBag.pop();
     }
 
     function nextStill(previous, used) {
       const available=clip=>clip!==previous && !used.has(clip);
-      if (!stillBag.some(available)) stillBag.push(...shuffle(["dance","exercise","read","flowers","sing"]));
+      if (!stillBag.some(available)) stillBag.push(...shuffle(["exercise","read","flowers","sing"]));
       return stillBag.splice(stillBag.findIndex(available),1)[0];
     }
 
@@ -132,25 +185,34 @@
       actor.sprite.style.transform=mirrored ? "scaleX(-1)" : "";
     }
 
-    function nextBeat() {
+    function nextBeat(performanceType) {
       const bySlot=[...actors].sort((a,b)=>a.slot-b.slot);
-      routine=(!routine || routine==="roam") ? nextSocial() : "roam";
-      root.dataset.routine=routine;
+      routine=performanceType || ((!routine || routine==="roam") ? nextSocial() : "roam");
       const roaming=routine==="roam";
-      const dancing=routine==="medley";
-      if (dancing) danceEnding=danceEnding==="kick-step" ? "step-clap" : "kick-step";
+      dance=routine==="dance" ? nextDance() : null;
+      const dancing=Boolean(dance) || routine==="freestyle";
+      if (routine==="freestyle") {
+        deferAutomaticDance();
+        freestyleStep=freestyleStep==="kick-step" ? "step-clap" : "kick-step";
+      }
+      root.dataset.routine=dance?.id || routine;
+      music?.release(root);
       pair=roaming || dancing ? [] : bySlot.slice(1,3);
       const movers=roaming ? [bySlot[Math.random()<.5 ? 0 : 3],bySlot[Math.random()<.5 ? 1 : 2]] : [];
       if (roaming) [movers[0].slot,movers[1].slot]=[movers[1].slot,movers[0].slot];
       beatTime=0;
-      beatLength=roaming ? 3.25+Math.random()*.4 : .64+sceneLengths[routine];
+      beatStarted=clock;
+      beatLength=roaming ? 3.25+Math.random()*.4 : .64+(dance?.seconds ?? sceneLengths[routine]);
       const used=new Set();
       for (const actor of actors) {
         actor.from=actor.position;
         actor.mark=mark(actor.slot);
         actor.role=pair.indexOf(actor);
         const move=movers.indexOf(actor);
-        if (dancing) actor.activity=favouriteSteps[0];
+        if (dance) {
+          actor.activity=dance.sample(0).name;
+          loadSheet(actor,dance.sheet.key,dance.sheet.src(actor.id));
+        } else if (dancing) actor.activity=freestyleStep;
         else if (actor.role!==-1) actor.activity=routine;
         else if (move!==-1) actor.activity=move===0 ? "run" : "hop";
         else actor.activity=nextStill(actor.activity,used);
@@ -180,23 +242,24 @@
         if (time<bar) return (time/bar+actor.role*.5)%1;
         return .035+((time-bar)%(bar/2))/(bar/2)*.395;
       }
-      return step ? step.phase : ((time-favouriteSeconds)/bar)%1;
+      return step ? step.phase : (time/bar)%1;
     }
 
     function paint(actor,time,step) {
       const clip=partnerByName.get(actor.activity);
-      const partnered=clip && actor.atlas.partner;
-      const atlas=partnered ? actor.atlas.partner : actor.atlas.solo;
+      const partnered=(step || clip) && actor.atlas[step ? dance.sheet.key : "partner"];
+      const atlas=partnered || actor.atlas.solo;
       if (!atlas) return;
-      const fallback=actor.activity==="duet" ? "sing" : "dance";
-      const name=clip ? fallback : actor.activity;
+      const fallback=actor.activity==="duet" ? "sing" : actor.activity==="pass" ? "exercise" : "dance";
+      const name=step || clip ? fallback : actor.activity;
       const index=clips.findIndex(solo=>solo.name===name);
-      const count=partnered ? clip.frames : frames;
-      const rows=partnered ? partnerRows : clips.length;
-      const phase=clip ? partnerPhase(actor,time,step) : clock*actor.rate/clips[index].seconds+actor.phase;
+      const count=partnered && clip ? clip.frames : frames;
+      const rows=partnered ? (step ? dance.sheet.rows : partnerRows) : clips.length;
+      const phase=step || clip ? partnerPhase(actor,time,step) : clock*actor.rate/clips[index].seconds+actor.phase;
       const frame=Math.floor((phase%1)*count);
-      const row=(partnered ? clip.row : index)+Math.floor(frame/frames);
-      const key=row*frames+frame%frames;
+      const column=partnered && step ? step.frame : frame%frames;
+      const row=partnered && step ? step.row : (partnered ? clip.row : index)+Math.floor(frame/frames);
+      const key=row*frames+column;
       if (actor.sheet!==atlas) {
         actor.sheet=atlas;
         actor.frameKey=-1;
@@ -205,7 +268,7 @@
         actor.portrait.hidden=true;
       }
       if (actor.frameKey!==key) {
-        actor.sprite.style.backgroundPosition=(100*(frame%frames)/(frames-1))+"% "+(100*row/(rows-1))+"%";
+        actor.sprite.style.backgroundPosition=(100*column/(frames-1))+"% "+(100*row/(rows-1))+"%";
         actor.frameKey=key;
       }
     }
@@ -236,16 +299,14 @@
 
     function draw() {
       if (!actors.length || !routine) return;
-      const time=Math.max(0,beatTime-.64);
+      const time=danceTime();
       const roaming=routine==="roam";
-      const step=routine==="medley" && time<favouriteSeconds ? danceAt(time) : null;
-      const dance=routine==="medley" ? step?.name || danceEnding : null;
-      if (dance===danceEnding) seenFavouriteSet=true;
+      const step=dance?.sample(time);
       for (const actor of actors) {
-        if (dance) face(actor,!step?.inProfile && actor.slot%2===1);
-        if (dance && actor.activity!==dance) {
-          actor.activity=dance;
-          actor.node.dataset.activity=dance;
+        if (step || routine==="freestyle") face(actor,(step?.mirrorAlternates ?? true) && actor.slot%2===1);
+        if (step && actor.activity!==step.name) {
+          actor.activity=step.name;
+          actor.node.dataset.activity=step.name;
         }
         const progress=clamp((beatTime-(roaming ? actor.delay : 0))/(roaming ? beatLength-.45 : .64));
         actor.position=mix(actor.from,targetPosition(actor),smooth(progress));
@@ -264,12 +325,22 @@
       raf=0;
       if (root.hidden || !motion.enabled) return;
       if (!last || now-last>=1000/30-1) {
-        const delta=last ? Math.min((now-last)/1000,.15) : 0;
+        const resuming = !last;
+        const delta=resuming ? 0 : (now-last)/1000;
         last=now; clock+=delta; arrival+=delta; beatTime+=delta;
-        if (routine==="medley" && !seenFavouriteSet && arrival<6 && actors.some(actor=>!actor.partnerSettled)) {
+        const waiting=dance?.sheet.key;
+        if (waiting && clock-beatStarted<6 && actors.some(actor=>!actor.settled.has(waiting))) {
           beatTime=Math.min(beatTime,.64);
         }
-        if (beatTime>=beatLength) nextBeat();
+        if ((resuming || (!dance && routine!=="freestyle")) && automaticDanceDelay()===0) {
+          if (!performanceBag.length) performanceBag=shuffle(["dance","dance","freestyle"]);
+          nextBeat(performanceBag.pop());
+        } else if (beatTime>=beatLength) nextBeat();
+        const soundtrack=dance || (routine==="freestyle" ? freestyleTrack : null);
+        if (soundtrack && beatTime>=.64) {
+          music?.follow(root,soundtrack,danceTime);
+          if (music?.waiting(root)) beatTime=.64;
+        }
         draw();
       }
       raf=requestAnimationFrame(tick);
@@ -285,7 +356,7 @@
     }
     function sync() {
       const editing=document.activeElement?.matches('textarea, input:not([type="checkbox"]):not([type="radio"]), [contenteditable="true"]');
-      const visible=Boolean(page && !beforeGuideEnd && !document.hidden && !away && !editing &&
+      const visible=Boolean(page && !beforeGuideEnd && !document.hidden && !away && !editing && !document.body.hasAttribute("data-campus-open") &&
         !document.fullscreenElement && !document.querySelector("dialog[open]"));
       const entering=visible && root.hidden;
       root.hidden=!visible;
@@ -293,6 +364,13 @@
       toggle.setAttribute("aria-pressed",String(enabled));
       toggle.setAttribute("aria-label",guides.words("家庭日嚮導動畫","Guide animations"));
       toggle.title=enabled ? guides.words("暫停嚮導動畫","Pause guide animations") : guides.words("播放嚮導動畫","Play guide animations");
+      if (soundSwitch) {
+        const label=guides.words("舞蹈配樂","Dance music");
+        soundSwitch.disabled=!music?.supported;
+        soundSwitch.checked=Boolean(music?.enabled);
+        soundSwitch.setAttribute("aria-label",label);
+        soundSwitch.parentElement.title=label;
+      }
       if (visible && (entering || freshEntrance)) {
         if (!actors.length) buildCast();
         if (freshEntrance) {
@@ -303,6 +381,7 @@
         measure();
       }
       if (!visible || !enabled) {
+        music?.release(root);
         cancelAnimationFrame(raf); raf=0; last=0;
         if (visible) { arrival=1; draw(); }
       } else if (!raf) {
@@ -340,7 +419,7 @@
     window.addEventListener("scroll",()=>{
       if (home && (home.getBoundingClientRect().bottom>0)!==beforeGuideEnd) checkHome();
     },{passive:true});
-    new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:["open"],subtree:true});
+    new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:["open","data-campus-open"],subtree:true});
     document.addEventListener("visibilitychange",sync);
     document.addEventListener("fullscreenchange",sync);
     document.addEventListener("focusin",sync);
@@ -350,6 +429,7 @@
     motion.subscribe(sync);
     return {
       setPage(nextPage,section=null) {
+        if (nextPage) automaticDanceDelay();
         if (nextPage!==page) freshEntrance=true;
         page=nextPage;
         document.body.toggleAttribute("data-walk-page",Boolean(page));
@@ -359,5 +439,5 @@
     };
   }
 
-  window.FamilyDayGuideWalk={ create,clips,frames,partnerClips,partnerRows,passGrip,danceAt,favouriteSeconds,signatureSeconds,ensembleSrc };
+  window.FamilyDayGuideWalk={ create,clips,frames,partnerClips,partnerRows,passGrip,nextDance,automaticDanceDelay,signatureSeconds,chorus,chorusRows,songClips };
 })();

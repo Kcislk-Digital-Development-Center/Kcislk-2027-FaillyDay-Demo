@@ -1,4 +1,6 @@
-import { Group, LatheGeometry, SplineCurve, Vector2, Vector3 } from "three";
+import { Group, LatheGeometry, Matrix4, SplineCurve, Vector2, Vector3 } from "three";
+import { catchChorusPose } from "./catch-chorus.js";
+import { sorrySorryPose } from "./sorry-sorry.js";
 
 const tau=2*Math.PI, up=new Vector3(0,1,0), direction=new Vector3();
 
@@ -24,9 +26,10 @@ export function makeArms(model,body,id,mascot) {
     const hand=group(body);
     model.oval(hand,palm,0,0,0,mascot ? .29 : .21,mascot ? .23 : .20,.19);
     const thumb=model.oval(hand,palm,side*.10,.07,.13,.095,.12,.085);
+    let fingers;
     const shoulder=new Vector3(side*(mascot ? 1.36 : .72),mascot ? 1.87 : 2.01,.12);
     const elbow=new Vector3();
-    return (target,bentElbow,closedFist=false)=>{
+    return (target,bentElbow,closedFist=false,point=0,spread=0,palmRoll=0,palmContact=0)=>{
       if (bentElbow) elbow.copy(bentElbow);
       else {
         elbow.copy(shoulder).lerp(target,.49);
@@ -37,8 +40,21 @@ export function makeArms(model,body,id,mascot) {
       link(upper,shoulder,elbow,mascot ? .20 : .235);
       link(lower,elbow,target,mascot ? .17 : .20);
       hand.position.copy(target);
-      hand.scale.setScalar(closedFist ? 1.20 : 1);
+      hand.rotation.set(0,-side*palmContact*1.05,palmRoll,"ZXY");
+      const size=closedFist ? 1.20-.15*spread : 1;
+      hand.scale.set(size,size,size*(1-.38*palmContact));
       thumb.visible=closedFist;
+      if (!fingers && (point || spread)) {
+        fingers=[.060,.057,.054,.050].map(radius=>model.oval(hand,palm,0,.10,0,radius,.16,radius));
+      }
+      if (fingers) fingers.forEach((finger,i)=>{
+        const lift=i===0 ? Math.max(point,spread) : spread;
+        finger.visible=lift>.06;
+        const offset=i-1.5;
+        finger.position.set(offset*.09*side,.10+(.16-.023*Math.abs(offset))*lift,.055+.19*point);
+        finger.scale.y=(.155-.023*Math.abs(offset)+.075*point)*lift;
+        finger.rotation.set(.75*point,0,-offset*.23*side*spread*(1-.8*palmContact));
+      });
     };
   });
 }
@@ -56,7 +72,7 @@ function makeDanceLegs(model,body,id,mascot) {
     const upper=model.oval(legs,mascot ? color : jacket,0,0,0,1,1,1);
     const lower=model.oval(legs,mascot ? color : elementary ? model.skin : jacket,0,0,0,1,1,1);
     const sole=model.oval(legs,color,0,0,0,mascot ? .42 : .26,.16,.34);
-    return (foot,direction,profile,bodyHeight)=>{
+    return (foot,direction,profile,bodyHeight,groundInverse,kneeOut)=>{
       if (profile) {
         // 側看時膝蓋、腳跟和鞋尖各有軌跡，勾腿那一拍的小腿才能接近水平。
         const [kneeHeight,kneeReach,ankleHeight,ankleReach,pitch]=profile;
@@ -67,15 +83,16 @@ function makeDanceLegs(model,body,id,mascot) {
         sole.scale.z=mascot ? .43 : .40;
       } else {
         const [offset,height,forward]=foot, out=direction*offset;
-        hip.y=1.17;
+        hip.y=mascot && groundInverse ? .54 : 1.17;
         heel.set(sign*spacing+out*(mascot ? 1.6 : 1),.16+height,.16+forward);
+        if (groundInverse) heel.applyMatrix4(groundInverse);
         knee.copy(hip).lerp(heel,.50);
         knee.z+=.11+height*.78;
-        knee.x+=sign*(.06+.12*height);
+        knee.x+=sign*(.06+(.12+kneeOut)*height);
         sole.rotation.set(-.28*height,sign*.12,-out*.24);
         sole.scale.z=.34;
       }
-      upper.visible=lower.visible=!mascot || Boolean(profile);
+      upper.visible=lower.visible=!mascot || Boolean(profile || groundInverse);
       if (upper.visible) {
         link(upper,hip,knee,elementary ? .15 : mascot ? .17 : .23);
         link(lower,knee,heel,elementary ? .13 : mascot ? .145 : .18);
@@ -87,9 +104,9 @@ function makeDanceLegs(model,body,id,mascot) {
       }
     };
   });
-  return (pose,mirror,bodyHeight)=>setFeet.forEach((move,i)=>{
+  return (pose,mirror,bodyHeight,groundInverse)=>setFeet.forEach((move,i)=>{
     const side=mirror ? 1-i : i;
-    move(pose.feet?.[side],mirror ? -1 : 1,pose.profileLegs?.[side],bodyHeight);
+    move(pose.feet?.[side],mirror ? -1 : 1,pose.profileLegs?.[side],bodyHeight,groundInverse,pose.kneeOut ?? 0);
   });
 }
 
@@ -121,6 +138,8 @@ function profileShuffle(phase) {
 }
 
 export function favouritePose(action,phase) {
+  if (action==="sorry-sorry") return sorrySorryPose(phase);
+  if (action==="catch-catch") return catchChorusPose(phase);
   if (action==="heel-pump") return profileShuffle(phase);
   const a=tau*phase, swing=Math.sin(a), weight=Math.cos(a), bounce=Math.abs(swing);
   const step=[-1,1].map(sign=>Math.max(0,sign*weight));
@@ -194,6 +213,7 @@ export function createFavouriteDance(model,body,rig,id) {
   const arms=makeArms(model,layer,id,mascot), placeFeet=makeDanceLegs(model,layer,id,mascot);
   const setMascotProfile=mascot ? mascotProfile(model,body,layer,id) : null;
   const hands=[new Vector3(),new Vector3()], elbows=[new Vector3(),new Vector3()];
+  const groundInverse=new Matrix4();
   function target(vector,coords,mirror,profile) {
     const [x,y,z]=coords;
     const width=mascot ? (profile ? 1.70 : 1.24) : 1;
@@ -214,16 +234,24 @@ export function createFavouriteDance(model,body,rig,id) {
     const profile=Boolean(pose.profileLegs);
     const height=pose.rise+(profile ? (mascot ? .78 : .32) : 0);
     body.position.set(sign*pose.shift,height,0);
-    body.rotation.set(0,sign*pose.turn,sign*pose.lean,"YXZ");
+    body.rotation.set(pose.pitch ?? 0,sign*pose.turn,sign*pose.lean,"YXZ");
     body.scale.set(1/Math.sqrt(pose.stretch),pose.stretch,1);
     setMascotProfile?.(profile);
     arms.forEach((move,i)=>{
       const side=mirror ? 1-i : i;
       const hand=target(hands[i],pose.hands[side],mirror,profile);
+      if (mascot && pose.mascotHandDrop) hand.y-=pose.mascotHandDrop[side];
       const elbow=pose.elbows && target(elbows[i],pose.elbows[side],mirror,profile);
-      move(hand,elbow,profile);
+      if (mascot && elbow && pose.mascotElbowDrop) elbow.y-=pose.mascotElbowDrop;
+      move(hand,elbow,profile || pose.clenched,pose.pointing?.[side],pose.spread?.[side],
+        sign*(pose.palmRoll?.[side] ?? 0),pose.palmContact);
     });
-    placeFeet(pose,mirror,height);
+    if (pose.plantedFeet) {
+      // 寬站擺髖時腳掌留在舞台上；只反算角色自己的位移，首頁與圖集的縮放可各自不同。
+      body.updateMatrix();
+      groundInverse.copy(body.matrix).invert();
+    }
+    placeFeet(pose,mirror,height,pose.plantedFeet ? groundInverse : null);
     if (rig?.skirt) rig.skirt.rotation.z=sign*pose.lean*.36;
   }
   return {setActive,apply};
