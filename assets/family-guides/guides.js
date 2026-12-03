@@ -19,13 +19,13 @@
       topics: ["culture", "crafts", "mine"]
     },
     elementary: {
-      name: ["陳思玎", "Sding Chen"], role: ["小學部校長", "Elementary principal"],
+      name: ["思玎校長", "Principal Sding"], role: ["小學部校長", "Elementary principal"],
       greeting: ["歡迎一家人來走春！孩子喜歡猜燈謎，還是想動手印紅包袋？可以從中庭草地出發。",
         "Welcome, families! If your children enjoy lantern riddles or printing red envelopes, start at the courtyard lawn."],
       topics: ["culture", "now", "wallet"]
     },
     secondary: {
-      name: ["陳智源", "Chih-Yuan Chen"], role: ["中學部校長", "Secondary principal"],
+      name: ["智源校長", "Principal Chih-Yuan"], role: ["中學部校長", "Secondary principal"],
       greeting: ["歡迎來到家庭日！從體育館主舞台出發，看看今天的表演，也為自己留一點手作時間。",
         "Welcome to Family Day! Start at the gym stage for a performance, then leave a little time for a workshop."],
       topics: ["stage", "now", "mine"]
@@ -151,35 +151,35 @@
       const guide = cast[id], name = W(guide.name), role = W(guide.role);
       return `<div class="plaza-spot" data-spot="${id}">
         <p class="plaza-bubble" data-aside="${id}" aria-live="off" hidden></p>
-        <button class="plaza-actor" type="button" data-action="guide-home" data-guide="${id}" aria-controls="plaza-conversation" aria-expanded="false" aria-label="${words("找" + name + "聊聊，" + role, "Talk to " + name + ", " + role)}">
+        <button class="plaza-actor" type="button" data-action="guide-home" data-guide="${id}" aria-controls="plaza-speech plaza-conversation" aria-expanded="false" aria-label="${words("找" + name + "聊聊，" + role, "Talk to " + name + ", " + role)}">
           <span class="plaza-figure" data-guide-socket="${id}"><img src="${figureSrc(id)}" width="320" height="320" decoding="async" alt=""></span>
           <span class="plaza-name">${name}</span><small>${role}</small>
         </button></div>`;
     }).join("");
     return `<header class="plaza-heading"><h2 id="guide-title">${words("家庭日嚮導", "Family Day guides")}</h2>
-      <div><span>${words("點角色，問活動", "Tap a guide to ask a question")}</span>
+      <div><span>${words("點角色，展開對話", "Tap a guide to chat")}</span>
       <button class="plaza-motion" data-action="toggle-festival" type="button" aria-pressed="${playing}" aria-label="${words("首頁動畫與嚮導閒聊", "Home animation and guide chatter")}" title="${playing ? locale.t("暫停節慶動畫") : locale.t("播放節慶動畫")}">
       <span class="motion-play">${icon("play")}</span><span class="motion-pause">${icon("pause")}</span></button></div></header>
       <div class="guide-plaza" data-guide-plaza data-figures="still">
         <div class="plaza-landscape" aria-hidden="true"><i class="plaza-cloud"></i><i class="plaza-hills"></i><i class="plaza-ground"></i>
           <span class="plaza-pennants">${Array.from({length:7}, () => "<i></i>").join("")}</span></div>
+        <div class="plaza-speech-lane" id="plaza-speech" aria-labelledby="rpg-speaker" role="group" hidden>
+          <div class="plaza-speech-cloud">
+            <div class="rpg-byline"><strong id="rpg-speaker"></strong><small data-rpg-role></small></div>
+            <p class="rpg-line" data-rpg-line><span data-line-ink></span><span data-line-rest></span></p>
+          </div>
+        </div>
         <div class="plaza-cast" role="group" aria-labelledby="guide-title">${actors}</div><canvas class="plaza-canvas" aria-hidden="true"></canvas>
       </div>
-      <section class="plaza-conversation" id="plaza-conversation" aria-labelledby="rpg-speaker" hidden>
-        <div class="rpg-turn">
-          <div class="rpg-byline"><img data-rpg-portrait width="52" height="52" alt="">
-            <div><strong id="rpg-speaker"></strong><small data-rpg-role></small></div>
-            <button class="rpg-read" type="button" data-rpg="read" aria-pressed="false" hidden>
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4zM16 8.5a5 5 0 0 1 0 7M18.6 6a8.5 8.5 0 0 1 0 12"/></svg>
-              ${words("朗讀", "Read aloud")}</button></div>
-          <p class="rpg-echo" data-rpg-echo hidden></p>
-          <p class="rpg-line" tabindex="-1" data-rpg-line><span data-line-ink></span><span data-line-rest></span></p>
-          <p class="rpg-voice-note" data-voice-note role="status" hidden></p>
+      <section class="plaza-conversation" id="plaza-conversation" aria-labelledby="rpg-choice-heading" hidden>
+        <div class="rpg-toolbar"><h3 id="rpg-choice-heading">${words("你想怎麼回？", "What do you say?")}</h3>
+          <button class="rpg-read" type="button" data-rpg="read" aria-pressed="false" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4zM16 8.5a5 5 0 0 1 0 7M18.6 6a8.5 8.5 0 0 1 0 12"/></svg>
+            ${words("朗讀", "Read aloud")}</button>
+          <button class="rpg-leave" type="button" data-rpg="leave" aria-label="${words("收起對話", "Close conversation")}">${words("收起對話", "Close")} <span aria-hidden="true">⌃</span></button>
         </div>
-        <div class="rpg-choices"><h3>${words("你想怎麼回？", "What do you say?")}</h3>
-          <div class="rpg-options" role="group" aria-label="${words("選一句回話", "Choose a reply")}" data-rpg-options></div>
-          <button class="rpg-leave" type="button" data-rpg="leave">${words("先聊到這裡", "End conversation")} <span aria-hidden="true">↩</span></button>
-        </div>
+        <div class="rpg-options" role="group" aria-label="${words("選一句回話", "Choose a reply")}" data-rpg-options></div>
+        <p class="rpg-voice-note" data-voice-note role="status" hidden></p>
       </section><span class="rpg-announcement" data-rpg-announce aria-live="polite" aria-atomic="true"></span>`;
   }
 

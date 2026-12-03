@@ -61,13 +61,14 @@
 
   function mount(section, motion, dialog, getContext) {
     const plaza = section.querySelector("[data-guide-plaza]");
+    const speech = plaza.querySelector("#plaza-speech");
     const panel = section.querySelector("#plaza-conversation");
     const options = panel.querySelector("[data-rpg-options]");
-    const ink = panel.querySelector("[data-line-ink]"), rest = panel.querySelector("[data-line-rest]");
+    const ink = speech.querySelector("[data-line-ink]"), rest = speech.querySelector("[data-line-rest]");
     const readButton = panel.querySelector("[data-rpg=read]"), voiceNote = panel.querySelector("[data-voice-note]");
     const announce = section.querySelector("[data-rpg-announce]");
-    const actors = new Map([...plaza.querySelectorAll(".plaza-actor")].map(button => [button.dataset.guide, {
-      button, spot: button.closest(".plaza-spot"), bubble: button.closest(".plaza-spot").querySelector("[data-aside]")
+    const actors = new Map([...plaza.querySelectorAll(".plaza-actor")].map((button, index) => [button.dataset.guide, {
+      button, index, spot: button.closest(".plaza-spot"), bubble: button.closest(".plaza-spot").querySelector("[data-aside]")
     }]));
     const lifetime = new AbortController(), events = { signal: lifetime.signal };
     const synth = window.speechSynthesis;
@@ -94,10 +95,8 @@
         const leads = id === cue.speaker, listens = id === cue.partner;
         spot.dataset.part = leads ? "speaker" : listens ? "listener" : "";
         button.setAttribute("aria-expanded", String(Boolean(chat) && leads));
-        bubble.hidden = !leads;
-        bubble.toggleAttribute("data-voice", Boolean(chat));
-        bubble.toggleAttribute("data-speaking", cue.speaking);
-        const text = leads ? chat ? "•••" : cue.line : "";
+        bubble.hidden = Boolean(chat) || !leads;
+        const text = leads && !chat ? cue.line : "";
         if (bubble.textContent !== text) bubble.textContent = text;
       }
       scene?.setState(visible() && motion.enabled, cue);
@@ -212,21 +211,22 @@
       const friend = branch?.pair.find(id => id !== source) || "";
       const reply = phase === "reply", speaker = reply ? friend : source;
       const speakerName = local(cast[speaker].name);
-      const player = reply ? local(branch.ask) : topic ? local(topics[topic].question) : "";
       const line = reply ? local(branch.line) : guides.lineFor(source, topic, getContext());
       stopReading();
       clearTimeout(talkTimer);
       chat = { source, topic, phase, speaker, partner: reply ? source : friend, line };
+      const slot = actors.get(speaker).index;
+      // 寬螢幕讓氣泡橫跨兩位角色，小螢幕橫跨整排。尖角始終對準發話者。
+      speech.style.setProperty("--pair-start", 1 + 2 * Math.floor(slot / 2));
+      speech.style.setProperty("--pair-tip", slot % 2 ? "75%" : "25%");
+      speech.style.setProperty("--row-tip", (slot + .5) * 100 / actors.size + "%");
+      speech.querySelector("#rpg-speaker").textContent = speakerName;
+      const principal = speaker === "elementary" || speaker === "secondary";
+      speech.querySelector("[data-rpg-role]").textContent = local(cast[speaker].role) + (principal ? words(" · 示範對話", " · Sample dialogue") : "");
+      speech.hidden = false;
       panel.hidden = false;
       panel.dataset.turn = phase;
       panel.dataset.speaker = speaker;
-      panel.querySelector("#rpg-speaker").textContent = speakerName;
-      const principal = speaker === "elementary" || speaker === "secondary";
-      panel.querySelector("[data-rpg-role]").textContent = local(cast[speaker].role) + (principal ? words(" · 示範對話", " · Sample dialogue") : "");
-      panel.querySelector("[data-rpg-portrait]").src = guides.figureSrc(speaker);
-      const echo = panel.querySelector("[data-rpg-echo]");
-      echo.hidden = !player;
-      echo.textContent = player ? words("你問「" + player + "」", "You asked “" + player + "”") : "";
       voiceNote.hidden = true;
       options.replaceChildren();
       if (!topic) {
@@ -250,12 +250,11 @@
       announce.textContent = words(speakerName + "說，", speakerName + " says, ") + line;
       options.firstElementChild.focus({ preventScroll: true });
       // 手機把角色縮成一列，讓公仔、台詞和可選回覆能同時留在畫面上。
-      const target = section.offsetHeight < innerHeight - 90 ? section : panel;
-      target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      const fits = section.offsetHeight < innerHeight - 90;
+      (fits ? section : speech).scrollIntoView({ block: fits ? "nearest" : "start", inline: "nearest", behavior: "instant" });
     }
 
-    function leave() {
-      const opener = actors.get(chat.source).button;
+    function leave(focusTarget = actors.get(chat.source).button) {
       stopReading();
       clearTimeout(talkTimer);
       voiceEnabled = false;
@@ -263,13 +262,16 @@
       chat = null;
       delivering = false;
       finishInk();
+      speech.hidden = true;
       panel.hidden = true;
       announce.textContent = "";
       beat = 0;
       episode = (episode + 1) % exchanges.length;
       sync();
-      opener.focus({ preventScroll: true });
-      opener.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      if (focusTarget) {
+        focusTarget.focus({ preventScroll: true });
+        focusTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      }
     }
 
     section.addEventListener("click", event => {
@@ -277,7 +279,7 @@
       if (!button || dialog.open) return;
       if (button.dataset.action === "guide-home") {
         const id = button.dataset.guide;
-        if (chat?.phase === "menu" && chat.speaker === id) leave();
+        if (chat?.speaker === id) leave(button);
         else present(id);
         return;
       }
@@ -313,7 +315,11 @@
     const modal = new MutationObserver(sync);
     modal.observe(dialog, { attributes: true, attributeFilter: ["open"] });
     document.addEventListener("visibilitychange", sync, events);
-    window.addEventListener("pagehide", stopReading, events);
+    window.addEventListener("pagehide", event => {
+      // 瀏覽器快取整頁前先收合，按上一頁回來時從四位嚮導開始。
+      if (event.persisted && chat) leave(null);
+      else stopReading();
+    }, events);
     motion.subscribe(sync, events);
     sync();
     return {
