@@ -1595,6 +1595,7 @@
     homeStage = null;
     stopQrCamera();
     const page = currentPage();
+    if (page !== "home") guideWalk.setPage(isFamily() && familyPages.has(page) ? page : "");
     if (page !== "directory" && directoryMap) {
       directoryMap.destroy();
       directoryMap = null;
@@ -1647,7 +1648,9 @@
     }
     main.innerHTML = renderPage[page](state);
     if (page === "home") {
-      homeStage = window.FamilyDayPlaza.mount(main.querySelector("[data-home-guides]"), festivalMotion, dialog, () => guideContext(readState()));
+      const section = main.querySelector("[data-home-guides]");
+      homeStage = window.FamilyDayPlaza.mount(section, festivalMotion, dialog, () => guideContext(readState()));
+      guideWalk.setPage(page, section);
     }
     syncQrCamera();
     if (page === "schedule") updateTimetableLine();
@@ -2602,6 +2605,7 @@
     }
   }
 
+  const guideWalk = window.FamilyDayGuideWalk.create(document.getElementById("guide-walk"), festivalMotion, icon, guides);
   renderHeaderLanguage();
   languagePicker.addEventListener("click", event => {
     const button = event.target.closest("[data-language]");

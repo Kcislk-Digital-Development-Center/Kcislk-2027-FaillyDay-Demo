@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="styles.css?v=37">
   <link rel="stylesheet" href="assets/family-guides/theme.css?v=8">
   <link rel="stylesheet" href="assets/family-guides/home-plaza.css?v=4">
+  <link rel="stylesheet" href="assets/family-guides/guide-walk.css?v=1">
   <link rel="stylesheet" href="assets/family-guides/campus-play.css?v=2">
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js?v=187"}}</script>
   <script src="locale-en.js?v=4" defer></script>
@@ -27,7 +28,8 @@
   <script src="dining.js?v=2" defer></script>
   <script src="assets/family-guides/guides.js?v=8" defer></script>
   <script src="assets/family-guides/plaza-dialogue.js?v=3" defer></script>
-  <script src="app.js?v=44" defer></script>
+  <script src="assets/family-guides/guide-walk.js?v=1" defer></script>
+  <script src="app.js?v=45" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主要內容</a>
@@ -62,6 +64,13 @@
       <span>2027 林口康橋家庭日 · Demo</span>
     </div>
   </footer>
+
+  <div class="guide-walk" id="guide-walk" hidden>
+    <div class="walk-inner">
+      <div class="walk-track" aria-hidden="true"></div>
+      <button class="walk-motion" type="button" data-action="toggle-festival" aria-label="家庭日嚮導動畫"></button>
+    </div>
+  </div>
 
   <dialog id="dialog" aria-labelledby="dialog-title">
     <div id="dialog-content"></div>
