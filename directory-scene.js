@@ -7,13 +7,15 @@ import { OrbitControls } from "./vendor/three/OrbitControls.js";
 import { campusSize, createCampus } from "./directory-campus.js?v=8";
 import { createFestivalDecorations } from "./directory-festival.js?v=6";
 import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=4";
-import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=13";
-import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=3";
+import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=14";
+import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=4";
+import { createMapChairman } from "./assets/family-guides/map-chairman.js?v=2";
+import { createMapOrca } from "./assets/family-guides/map-orca.js?v=1";
 import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=5";
-import { attachNameplate, bindCampusPlay, placeNameplate } from "./assets/family-guides/campus-play.js?v=8";
+import { attachNameplate, bindCampusPlay, placeNameplate } from "./assets/family-guides/campus-play.js?v=10";
 import { choosePropView } from "./assets/family-guides/prop-view.js?v=2";
-import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=6";
-import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=4";
+import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=7";
+import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=5";
 
 const { t } = window.FamilyDayI18n;
 
@@ -129,6 +131,9 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const characters = createMapCharacters(campusSize);
   const toys = createCampusToys(campusSize);
   const population = createCampusStudents(campusSize,characters.actors,toys);
+  const orca=createMapOrca(campusSize);
+  const chairman=createMapChairman(campusSize,roofs,landmarks);
+  const people=[...characters.actors,...population.students,...population.helpers];
   const fairground = createCampusDetails(campusSize);
   const { cast, words } = window.FamilyDayGuides;
   const section = view.closest(".directory-map");
@@ -151,8 +156,8 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   }
   const pickTargets = characters.actors.flatMap(actor => [actor.root,actor.duty.station.group]);
   const peopleColliders=[...population.students,...population.helpers].map(person=>person.collider);
-  pickTargets.push(...peopleColliders,...Object.values(toys.sites));
-  scene.add(campus,fairground,decorations.group,guides,characters.group,population.group,toys.group);
+  pickTargets.push(...peopleColliders,...Object.values(toys.sites),orca.body,chairman.group);
+  scene.add(campus,fairground,decorations.group,guides,characters.group,population.group,toys.group,orca.group,chairman.group,chairman.parcels);
 
   const camera = new OrthographicCamera(-1, 1, 1, -1, .5, 420);
   camera.position.copy(overviewTarget).add(overviewOffset);
@@ -184,6 +189,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   });
   // 幫可直接點選的道具預留畫面位置，也留出花燈搖擺與籤紙升起的空間。
   const toyFootprints = Object.values(toys.sites).map(root => labelFootprint(new Box3().setFromObject(root).expandByScalar(.65)));
+  toyFootprints.push(labelFootprint(orca.bounds));
   pickTargets.push(...[...landmarks.values()].map(({model})=>model));
   const labelRay = new Vector3(), followTarget = new Vector3();
   const sightRay = new Raycaster(undefined,undefined,.08,26);
@@ -218,14 +224,21 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
 
   const tour=createVenueTour({scene,centers,landmarks,landingSurfaces,roofs,campusSize,redraw:redrawCharacters});
   const canAnimate=()=>festivalMotion.enabled;
-  const play=bindCampusPlay(view,{population,toys,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,
-    frame(point,width,height,{ prop, helper } = {}) {
+  const play=bindCampusPlay(view,{population,toys,orca,chairman,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,
+    frame(point,width,height,{ prop, helper, orcaView, chairmanView } = {}) {
       characters.endIntro();
       watchArrival=null;
       const target=point.clone().add(new Vector3(0,2.5,0));
       let offset = overheadOffset;
       if (perspective !== "top") {
         offset = new Vector3(16,54,91);
+        if (chairmanView) offset.set(-64,54,85);
+        if (orcaView) {
+          const forward=orca.group.getWorldDirection(new Vector3());
+          const side=new Vector3(forward.z,0,-forward.x);
+          if (side.x<0) side.negate();
+          offset=side.multiplyScalar(82).addScaledVector(forward,43).setY(43);
+        }
         if (helper) {
           // 從操作者的側前方看，手上的動作與桌面都能入鏡。
           const front=prop.position.clone().sub(helper.path.getPointAt(0)).setY(0).normalize();
@@ -237,6 +250,10 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     }
   });
   const dragging=bindGuideDrag(view,{camera,characters,controls,pick,tour,onTalk,onPlace:placeGuide,onStand:standGuide,
+    hitsOrca(ray) {
+      const hit=ray.intersectObject(orca.body,true)[0];
+      return hit && hit.distance<(ray.intersectObjects(landingSurfaces,false)[0]?.distance ?? Infinity);
+    },
     onLift() { motion=null;watchArrival=null;population.interrupt();play.clear(); }, redraw:redrawCharacters,signal});
 
   function studentVisible(student) {
@@ -276,7 +293,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
       placeNameplate(actor, inView ? {x:(p.x+1)*bounds.width/2, y:(1-p.y)*bounds.height/2} : null, bounds, occupied);
       button.dataset.parked=String(Boolean(actor.visit));
       button.dataset.venue=actor.visit?.area || "";
-      const phase = festivalMotion.enabled || ["carried","talking","parked","introducing"].includes(actor.phase) ? actor.phase : "paused";
+      const phase = festivalMotion.enabled || ["carried","talking","parked","introducing","riding"].includes(actor.phase) ? actor.phase : "paused";
       if (button.dataset.phase===phase && button.dataset.station===actor.duty.id) continue;
       button.dataset.phase=phase;
       button.dataset.station=actor.duty.id;
@@ -285,6 +302,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
         waiting: ["迎接來賓","Greeting visitors"], talking: ["對話中","In conversation"],
         parked: ["在這裡迎賓","Greeting visitors here"], introducing: ["介紹這個場域","Introducing this venue"],
         queued: ["在道具旁等候","Waiting for the prop"], carried: ["拿起中","Being carried"],
+        riding: ["騎著虎鯨乘風破浪","Riding the waves with the orca"],
         paused: actor.placed && actor.phase==="working" ? actor.duty.spot.work : ["動作已暫停","Animation paused"]
       }[phase];
       const text = words(...caption);
@@ -350,8 +368,17 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     if (cameraDirty || movingCamera || movingDecorations || actorsDirty) {
       actorsDirty = false;
       const animate=canAnimate();
+      orca.update(delta);
+      orca.scan(people,
+        person=>!person.duty || !["carried","talking","introducing"].includes(person.phase),
+        person=>{
+          if (person.duty) characters.leaveStation(person);
+          population.leaveActivity(person);
+          play.boarded(person);
+        },animate);
       characters.update(camera,delta,animate);
       population.update(animate ? delta : 0);
+      chairman.update(people,camera,delta,animate);
       toys.update(animate ? delta : 0,animate);
       if(delta>0 && !movingCamera && play.followPoint(followTarget)) {
         const shift=followTarget.sub(controls.target).multiplyScalar(1-Math.exp(-delta*4));
@@ -533,6 +560,20 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
 
   function placeGuide(id,stationId) {
     if (!visible) return;
+    if (stationId==="orca") {
+      const actor=characters.actors.find(person=>person.id===id);
+      if (!actor) return;
+      play.watchOrca();
+      if (actor.orcaRide) return;
+      population.interrupt(id);
+      const bank=orca.group.localToWorld(new Vector3(2.25,0,0));
+      characters.stand(id,bank,orca.group.position.clone().sub(bank).normalize());
+      characters.update(camera,0);
+      orca.board(actor,canAnimate());
+      play.boarded(actor);
+      redrawCharacters();
+      return;
+    }
     population.interrupt(id);
     play.clear();
     characters.endIntro();
@@ -604,7 +645,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     picking.setFromCamera(pointer,camera);
     let hit = picking.intersectObjects(pickTargets,true)[0]?.object;
     if (!hit && perspective === "top") hit = picking.intersectObjects(hitAreas)[0]?.object;
-    while (hit && !hit.userData.guideId && !hit.userData.stationGuide && !hit.userData.studentId && !hit.userData.helperId && !hit.userData.toyId && !hit.userData.areaId) hit=hit.parent;
+    while (hit && !hit.userData.chairman && !hit.userData.orca && !hit.userData.guideId && !hit.userData.stationGuide && !hit.userData.studentId && !hit.userData.helperId && !hit.userData.toyId && !hit.userData.areaId) hit=hit.parent;
     if (hit?.userData.studentId) {
       const student=population.students.find(person=>person.id===hit.userData.studentId);
       if (!studentVisible(student)) return;
@@ -629,7 +670,9 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     const target = press?.target;
     press = null;
     if (!tapped || !target) return;
-    if(target.toyId) play.playToy(target.toyId);
+    if(target.chairman) play.meetChairman();
+    else if(target.orca) play.watchOrca();
+    else if(target.toyId) play.playToy(target.toyId);
     else if(target.studentId) play.greetStudent(target.studentId);
     else if(target.helperId) play.meetHelper(target.helperId);
     else if (target.guideId) onTalk(target.guideId);
@@ -687,6 +730,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
       }
       for (const geometry of geometries) geometry.dispose();
       for (const material of materials) material.dispose();
+      chairman.disposeTextures();
       renderer.dispose();
       if (!gl.isContextLost()) renderer.forceContextLoss();
     }

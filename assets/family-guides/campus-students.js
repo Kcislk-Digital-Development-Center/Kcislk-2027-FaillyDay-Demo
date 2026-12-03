@@ -2,7 +2,7 @@ import {
   BoxGeometry, CatmullRomCurve3, Color, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh,
   MathUtils, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, SphereGeometry, Vector3
 } from "three";
-import { createPerformers, fairHosts } from "./fair-performers.js?v=2";
+import { createPerformers, fairHosts } from "./fair-performers.js?v=3";
 import { createStudentFigure, schoolPlaid, studentFace, studentShapes } from "./student-model.js?v=1";
 import { studentCast } from "./student-cast.js?v=1";
 
@@ -126,7 +126,7 @@ export function createCampusStudents(size,guides,toys) {
     path.getPointAt(spec.start,root.position);
     path.getTangentAt(spec.start,direction);
     root.rotation.y=Math.atan2(direction.x,direction.z);
-    const person={id:spec.id,design,root,rig,collider,path,speed:spec.speed,length:path.getLength(),progress:spec.start,stride:i*1.6,headHeight:4.55*root.scale.y};
+    const person={id:spec.id,design,root,rig,shadow,collider,path,speed:spec.speed,length:path.getLength(),progress:spec.start,stride:i*1.6,headHeight:4.55*root.scale.y};
     if (spec.toy) helpers.push({...person,spec,station:toys.sites[spec.toy],workAge:null,audience:null,requested:false});
     else students.push({...person,greeting:null,lineIndex:0,cooldown:0,lastGuide:null,exchange:null,watching:null,detour:new Vector3()});
   }
@@ -215,6 +215,10 @@ export function createCampusStudents(size,guides,toys) {
   function update(delta) {
     performers.update(delta);
     for(const student of students) {
+      if (student.orcaRide) {
+        student.orcaRide.sit();
+        continue;
+      }
       if(delta>0) {
         if(student.exchange) {
           const e=student.exchange;
@@ -248,10 +252,19 @@ export function createCampusStudents(size,guides,toys) {
   function greet(student,cameraPosition,animate) {
     const lines=student.design.lines;
     const reply=student.watching?.spec.audience || lines[student.lineIndex++ % lines.length];
-    if (animate && !student.exchange && !student.watching) {
+    if (animate && !student.exchange && !student.watching && !student.orcaRide) {
       student.greeting={age:0,toward:cameraPosition.clone().sub(student.root.position).setY(0).normalize()};
     }
     return reply;
   }
-  return {group,students,helpers,update,interrupt,greet,inviteHelper:performers.invite};
+  function leaveActivity(person) {
+    if (person.duty) interrupt(person.id);
+    else {
+      if (person.exchange) finish(person);
+      if (person.watching) performers.releaseAudience(person.watching);
+      if (person.audience) performers.releaseAudience(person);
+      person.greeting=null;
+    }
+  }
+  return {group,students,helpers,update,interrupt,leaveActivity,greet,inviteHelper:performers.invite};
 }

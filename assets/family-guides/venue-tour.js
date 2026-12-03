@@ -1,6 +1,6 @@
 import { MathUtils, Matrix3, Mesh, MeshBasicMaterial, Plane, Raycaster, RingGeometry, Vector3 } from "three";
 
-function insideOutline(x,z,points) {
+export function insideOutline(x,z,points) {
   let inside=false;
   for (let i=0,j=points.length-1;i<points.length;j=i++) {
     const [ax,az]=points[i], [bx,bz]=points[j];
@@ -9,7 +9,7 @@ function insideOutline(x,z,points) {
   return inside;
 }
 
-function distanceToEdge(x,z,outline) {
+export function distanceToEdge(x,z,outline) {
   let nearestSquared=Infinity;
   for(let i=0,j=outline.length-1;i<outline.length;j=i++) {
     const [ax,az]=outline[j], [bx,bz]=outline[i];

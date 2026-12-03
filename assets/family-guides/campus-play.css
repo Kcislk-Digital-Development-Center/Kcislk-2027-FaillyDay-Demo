@@ -48,3 +48,8 @@
   transform:translateX(-50%) rotate(45deg);border:solid var(--edge);border-width:0 2px 2px 0;background:inherit;
 }
 .campus-speech[data-below="true"]::after {top:-6px;bottom:auto;transform:translateX(-50%) rotate(225deg);}
+
+.map-nameplate[data-chairman] {color:#792b24;border-color:#a6713f;background:#fff1ce;}
+.map-nameplate.gift-reply {z-index:4;max-width:min(205px,62%);padding:6px 10px;border:2px solid #975444;border-radius:12px;background:#fff7e9;color:#652f22;font-size:.84rem;line-height:1.35;white-space:normal;pointer-events:none;}
+.gift-reply[hidden] {display:none;}
+.campus-play button[aria-pressed="true"] {background:var(--gold-soft);border-color:var(--brown-ink);}

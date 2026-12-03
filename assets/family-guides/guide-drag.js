@@ -1,7 +1,7 @@
 import { MathUtils, Raycaster, Vector2, Vector3 } from "three";
 
 // 角色抓取和地圖平移共用畫布，只有從角色起手的指標才由這裡接手。
-export function bindGuideDrag(view, { camera, characters, controls, pick, tour, onTalk, onPlace, onStand, onLift, redraw, signal }) {
+export function bindGuideDrag(view, { camera, characters, controls, pick, tour, hitsOrca, onTalk, onPlace, onStand, onLift, redraw, signal }) {
   const { cast, props, venues, words } = window.FamilyDayGuides;
   const canvas = view.querySelector("canvas");
   const tray = document.createElement("div");
@@ -49,6 +49,10 @@ export function bindGuideDrag(view, { camera, characters, controls, pick, tour, 
     view.append(pin);
     markers.push({ id, pin, chip, station: duty.station.group, point: new Vector3() });
   }
+  const orcaChip=document.createElement("span");
+  orcaChip.dataset.dropStation="orca";
+  orcaChip.textContent=words(...props.orca);
+  propRow.append(orcaChip);
 
   const ray = new Raycaster(), pointer = new Vector2();
   const carried=new Vector3();
@@ -76,6 +80,7 @@ export function bindGuideDrag(view, { camera, characters, controls, pick, tour, 
         chip.classList.toggle("is-target",id===key);
       }
       for (const [area,chip] of venueChips) chip.classList.toggle("is-target",area===id);
+      orcaChip.classList.toggle("is-target",id==="orca");
       for (const label of view.querySelectorAll("[data-model-label]")) label.classList.toggle("is-drop-target",label.dataset.mapArea===id);
     }
     tour.preview(target);
@@ -95,6 +100,7 @@ export function bindGuideDrag(view, { camera, characters, controls, pick, tour, 
     if (target.closest(".guide-drop-tray")) return null;
     setRay(x,y);
     const label=target.closest("[data-model-label]");
+    if ((target===canvas || label) && hitsOrca(ray)) return {station:"orca"};
     if (label) return tour.targetAt(ray,label.dataset.mapArea,surface);
     let object=ray.intersectObjects(stations,true)[0]?.object;
     while (object && !object.userData.stationGuide) object=object.parent;
@@ -177,6 +183,16 @@ export function bindGuideDrag(view, { camera, characters, controls, pick, tour, 
     }
     if (!gesture.lifted) return;
     moveToken(event.clientX, event.clientY);
+    const under=document.elementFromPoint(event.clientX,event.clientY);
+    if (under===canvas || under?.closest("[data-model-label]")) {
+      setRay(event.clientX,event.clientY);
+      if (hitsOrca(ray)) {
+        const id=gesture.id;
+        clear();
+        onPlace(id,"orca");
+        return;
+      }
+    }
     // 抓住頭或手都從原位起步，短距離內將腳下的預覽對齊指標落點。
     const keep=1-MathUtils.smoothstep(gesture.travel,0,32);
     setRay(event.clientX+gesture.offsetX*keep,event.clientY+gesture.offsetY*keep);

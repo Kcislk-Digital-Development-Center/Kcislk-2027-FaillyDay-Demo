@@ -30,6 +30,7 @@ export function createPerformers(helpers,students,toys) {
     helper.audience=null;
   }
   function invite(helper,animate) {
+    helper.orcaRide?.end();
     if (!animate) {
       takePosition(helper);
       helper.workAge=1.35;
@@ -75,6 +76,10 @@ export function createPerformers(helpers,students,toys) {
   }
   function update(delta) {
     for (const helper of helpers) {
+      if (helper.orcaRide) {
+        helper.orcaRide.sit();
+        continue;
+      }
       if (delta && helper.workAge===null) {
         const sign=helper.requested && helper.reverse ? -1 : 1;
         const progress=helper.progress+sign*delta*helper.speed*(helper.requested ? 1.35 : 1)/helper.length;
@@ -91,7 +96,7 @@ export function createPerformers(helpers,students,toys) {
         }
         if (!helper.audience && helper.workAge<2.0) {
           const guest=students.find(s=>{
-            if (s.exchange || s.watching || s.greeting) return false;
+            if (s.orcaRide || s.exchange || s.watching || s.greeting) return false;
             const distance=s.root.position.distanceToSquared(helper.root.position);
             return distance>2.2**2 && distance<8.6**2;
           });
@@ -106,5 +111,5 @@ export function createPerformers(helpers,students,toys) {
       helper.root.updateMatrixWorld(true);
     }
   }
-  return {invite,update,clearAudience:()=>helpers.forEach(releaseAudience)};
+  return {invite,update,releaseAudience,clearAudience:()=>helpers.forEach(releaseAudience)};
 }

@@ -66,14 +66,14 @@ export function placeNameplate(target, head, bounds, occupied) {
   }
 }
 
-export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,redraw,canAnimate,signal}) {
+export function bindCampusPlay(view,{population,toys,orca,chairman,camera,words,cast,frame,redraw,canAnimate,signal}) {
   const bar=document.createElement("div");
   bar.className="campus-play";bar.hidden=true;
   bar.setAttribute("role","group");bar.setAttribute("aria-label",words("校園互動","Campus play"));
   const heading=document.createElement("strong");
   heading.className="campus-play-title";heading.textContent=words("校園互動","Campus play");
   bar.append(heading);
-  const choices=[{id:"helpers",icon:"👋",label:["看夥伴示範","Meet the hosts"]},...toyActions];
+  const choices=[{id:"chairman",icon:"🧧",label:["董事長","Chairman"]},{id:"orca",icon:"🐋",label:["看虎鯨","Find the orca"]},{id:"helpers",icon:"👋",label:["看夥伴示範","Meet the hosts"]},...toyActions];
   for(const {id,icon,label} of choices) {
     const button=document.createElement("button");
     button.type="button";button.dataset.campusAction=id;
@@ -81,6 +81,18 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
     const mark=document.createElement("span");
     mark.setAttribute("aria-hidden","true");mark.textContent=icon;
     button.append(mark,document.createTextNode(words(...label)));bar.append(button);
+  }
+  const thanks=words("謝謝董事長！新年快樂，恭喜發財！","Thank you, Chairman! Happy New Year and best wishes for prosperity!");
+  const synth=window.speechSynthesis;
+  let readAloud=false;
+  if(synth && typeof window.SpeechSynthesisUtterance==="function") {
+    const voice=document.createElement("button");
+    voice.type="button";voice.textContent=words("朗讀拜年","Read greetings aloud");voice.setAttribute("aria-pressed","false");
+    voice.addEventListener("click",()=>{
+      readAloud=!readAloud;voice.setAttribute("aria-pressed",String(readAloud));
+      if(!readAloud && synth.speaking)synth.cancel();
+    },{signal});
+    bar.append(voice);
   }
   const status=document.createElement("span");
   status.className="campus-play-status";status.setAttribute("role","status");
@@ -107,9 +119,52 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
     const stem = attachNameplate(view, button);
     return {student,button,stem,x:0,y:0};
   });
+  const name = words("董事長","Chairman");
+  const chairmanButton = document.createElement("button");
+  chairmanButton.type = "button";
+  chairmanButton.className = "map-nameplate";
+  chairmanButton.dataset.chairman = "";
+  chairmanButton.textContent = name;
+  chairmanButton.hidden = true;
+  chairmanButton.addEventListener("click", meetChairman, {signal});
+  const chairmanTarget = {button:chairmanButton, stem:attachNameplate(view,chairmanButton)};
+
+  const replies=new Map();
+  function forgetReply(person) {
+    const reply=replies.get(person);
+    if(!reply)return;
+    clearTimeout(reply.start);clearTimeout(reply.end);
+    reply.button.remove();reply.stem.remove();replies.delete(person);
+  }
+  function onEnvelope({person,visitor,animated}) {
+    forgetReply(person);
+    const who=visitor ? words("你","You") : person.design?.name || words(...(cast[person.id]?.name || person.spec.name));
+    const bubble=document.createElement("span");
+    bubble.className="map-nameplate gift-reply";
+    bubble.textContent=who+" · "+thanks;bubble.hidden=true;
+    const reply={button:bubble,stem:attachNameplate(view,bubble),ready:false};
+    replies.set(person,reply);
+    reply.start=setTimeout(()=>{
+      reply.ready=true;
+      if(visitor && manual?.kind==="chairman")manual=null;
+      const rect=view.getBoundingClientRect();
+      const onScreen=position(person.root,person.headHeight||5.9,rect,0);
+      if(onScreen && !document.hidden && rect.bottom>0 && rect.top<innerHeight) {
+        status.textContent=bubble.textContent;
+        if(readAloud && !synth.speaking) {
+          const line=new SpeechSynthesisUtterance(thanks);
+          line.lang=words("zh-TW","en-US");synth.speak(line);
+        }
+      }
+      redraw();
+      reply.end=setTimeout(()=>{forgetReply(person);redraw();},3200);
+    },animated ? 1250 : 900);
+  }
+  chairman.group.addEventListener("envelope-given",onEnvelope);
   let focused=null,manual=null,last=null,helperIndex=-1,timer=0,following=false;
   function clear() {
     clearTimeout(timer);
+    chairman.leaveVisitor();
     manual=null;last=null;focused=null;following=false;
     cloud.hidden=true;status.textContent="";
   }
@@ -130,10 +185,40 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
   }
   function followPoint(target) {
     if(!following) return false;
+    if (focused===chairman) {target.copy(chairman.group.position);target.y+=2.5;return true;}
+    if (focused===orca) {
+      target.copy(orca.group.position);target.y+=3;
+      return true;
+    }
     target.copy(focused.root.position);
     target.lerp(focused.station.position,.38);
     target.y+=2.5;
     return true;
+  }
+  function meetChairman() {
+    const alreadyGreeted = focused === chairman;
+    if (!alreadyGreeted) {
+      clear();
+      focused = chairman;
+      frame(chairman.group.position, 22, 19,{chairmanView:true});
+      following=true;
+      chairman.greetVisitor(camera, canAnimate());
+    }
+    say(chairman.group, 6.65, name, alreadyGreeted
+      ? ["新年快樂！紅包收好囉！","Happy New Year! Enjoy your red envelope!"]
+      : ["這個紅包送給你，祝你新年快樂！","A red envelope for you. Happy New Year!"], "chairman");
+  }
+  function watchOrca() {
+    clear();
+    frame(orca.group.position,26,20,{orcaView:true});
+    focused=orca; following=true;
+    say(orca.group,7,words("康橋虎鯨","Kang Chiao Orca"),
+      ["把嚮導拖到我背上，一起乘風破浪！","Drag a guide onto my back and ride the waves!"],"orca");
+  }
+  function boarded(person) {
+    if (focused!==orca) return;
+    const name=person.design?.name || words(...(cast[person.id]?.name || person.spec.name));
+    say(orca.group,9,words("乘風破浪","Riding the waves"),[name+" 騎上虎鯨了！",name+" hopped aboard!"],"orca");
   }
   function greetStudent(id) {
     const student=population.students.find(s=>s.id===id);
@@ -162,7 +247,9 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
     if(id==="helpers") {
       helperIndex=(helperIndex+1)%hosts.length;
       meetHelper(hosts[helperIndex].id,true);
-    } else playToy(id,true);
+    } else if (id==="chairman") meetChairman();
+    else if (id==="orca") watchOrca();
+    else playToy(id,true);
   },{signal});
 
   function position(root,height,bounds,margin=8) {
@@ -185,6 +272,7 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
       partner:helper.audience?.root,partnerHeight:3.5};
   }
   function projectTargets(bounds, occupied) {
+    placeNameplate(chairmanTarget, position(chairman.group,6.65,bounds,0), bounds, occupied);
     for (const target of targets) {
       const {student} = target;
       const head = position(student.root, student.headHeight, bounds, 0);
@@ -196,11 +284,24 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
   }
   function project(bounds,tools,obstacles) {
     projectTargets(bounds,obstacles);
+    let showingReply=false;
+    for (const [person,reply] of replies) {
+      if(!reply.ready)continue;
+      const head=position(person.root,person.headHeight || 6.4,bounds,0);
+      placeNameplate(reply,head,bounds,obstacles);
+      if(head)showingReply=true;
+    }
     let speech=manual;
+    const recipient=chairman.recipient;
+    if (!speech && recipient && !replies.get(recipient)?.ready && position(chairman.group,6.65,bounds)) {
+      const personName=recipient.design?.name || words(...(cast[recipient.id]?.name || recipient.spec.name));
+      speech={root:chairman.group,height:6.65,name,kind:"chairman",partner:recipient.root,partnerHeight:3.6,
+        lines:[personName+"，這個紅包送給你！", "Happy New Year, "+personName+"! This red envelope is for you!"]};
+    }
     if (manual?.helper && manual.helper.workAge!==null) speech=demoSpeech(manual.helper);
-    if (!speech && focused?.station && focused.workAge!==null && canAnimate()) speech=demoSpeech(focused);
+    if (!speech && focused?.station && !focused.orcaRide && focused.workAge!==null && canAnimate()) speech=demoSpeech(focused);
     let point=speech && (position(speech.root,speech.height,bounds) || position(speech.root,speech.height*.66,bounds));
-    if(!speech && canAnimate()) {
+    if(!speech && !showingReply && canAnimate()) {
       const nearby=population.students.map(s=>s.exchange).filter(Boolean);
       const exchanges=[...new Set([focused?.exchange,last,...nearby])];
       for(const e of exchanges) {
@@ -210,7 +311,7 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
         speech=candidate;point=p;last=e;break;
       }
       if (!speech) for (const helper of population.helpers) {
-        if (helper.workAge===null) continue;
+        if (helper.orcaRide || helper.workAge===null) continue;
         const candidate=demoSpeech(helper), p=position(candidate.root,candidate.height,bounds);
         if (p) { speech=candidate;point=p;break; }
       }
@@ -266,7 +367,7 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
   }
   function setVisible(value) {
     bar.hidden=!value;
-    if(!value) clear();
+    if(!value) {clear();for(const person of [...replies.keys()])forgetReply(person);}
   }
   // 縮小時學生可能只佔幾個像素。以可見人物的中心補足點選範圍，仍由畫布接手平移和縮放。
   function nearStudent(x,y,visible) {
@@ -280,7 +381,11 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
   }
   signal.addEventListener("abort",()=>{
     clear();bar.remove();cloud.remove();status.remove();
+    chairmanButton.remove();chairmanTarget.stem.remove();
+    chairman.group.removeEventListener("envelope-given",onEnvelope);
+    for(const person of [...replies.keys()])forgetReply(person);
+    if(readAloud && synth?.speaking)synth.cancel();
     for (const {button,stem} of targets) { button.remove();stem.remove(); }
   },{once:true});
-  return {project,setVisible,playToy,greetStudent,meetHelper,clear,followPoint,nearStudent,stopFollowing(){following=false;}};
+  return {project,setVisible,playToy,meetChairman,watchOrca,boarded,greetStudent,meetHelper,clear,followPoint,nearStudent,stopFollowing(){following=false;}};
 }

@@ -38,7 +38,7 @@
   const homeOrder = ["green", "elementary", "secondary", "aqua"];
   const props = {
     green: ["點心蒸籠", "Steamer"], aqua: ["紅包印章", "Envelope stamp"],
-    elementary: ["燈謎牌", "Riddle card"], secondary: ["迎賓鑼", "Welcome gong"]
+    elementary: ["燈謎牌", "Riddle card"], secondary: ["迎賓鑼", "Welcome gong"], orca: ["騎虎鯨","Ride the orca"]
   };
   const venueCopy = {
     stage: [["主舞台","Stage"],["想一起看表演嗎？主舞台規劃了親子偶劇、節奏秀和扯鈴，先看看節目表，再挑一場坐下來欣賞。","Planning a show break? The main stage programme includes puppetry, percussion and diabolo. Pick a performance from the schedule."]],

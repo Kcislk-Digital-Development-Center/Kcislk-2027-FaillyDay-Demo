@@ -61,7 +61,7 @@ export function createMapCharacters(size) {
     const period=travel*2+workTime+restTime;
     const duty={id:spot.id,spot,station,path,bounds,travel,workTime,period,operator:null,queue:[]};
     duties.set(spot.id,duty);
-    return {id:spot.id,duty,root,body,rig,carryRadius,sleeve,forearm,elbowJoint,hand, elapsed:spot.offset*period,
+    return {id:spot.id,duty,root,body,shadow,rig,carryRadius,sleeve,forearm,elbowJoint,hand, elapsed:spot.offset*period,
       lane:0,repeatWork:false,phase:"",anchor:new Vector3(),
       head:new Vector3(0,isMascot ? 4.15 : 4.47,0)};
   });
@@ -130,6 +130,11 @@ export function createMapCharacters(size) {
     for(const duty of duties.values()) duty.station.perform(0);
     for (const actor of actors) {
       const {root,body,rig,duty} = actor;
+      if (actor.orcaRide) {
+        actor.phase="riding";
+        actor.orcaRide.sit();
+        continue;
+      }
       const {station,path,travel,workTime,period} = duty;
       const carrying=held===actor;
       const greeting=!carrying && talking!==actor.id && presenting!==actor.id ? actor.studentEncounter : null;
@@ -211,13 +216,18 @@ export function createMapCharacters(size) {
     return actor;
   }
 
+  function leaveStation(actor) {
+    const {duty}=actor;
+    if (duty.operator===actor) duty.operator=null;
+    duty.queue=duty.queue.filter(item=>item!==actor);
+  }
+
   function place(id,stationId,animated) {
     const actor=actors.find(item=>item.id===id), next=duties.get(stationId);
     if (!actor || !next) return null;
+    actor.orcaRide?.end();
     actor.visit=null;
-    const previous=actor.duty;
-    if (previous.operator===actor) previous.operator=null;
-    previous.queue=previous.queue.filter(item=>item!==actor);
+    leaveStation(actor);
     // 手動放下有優先權。原本使用道具的嚮導在旁等候，始終只有一人操作同一件物品。
     if (next.operator && next.operator!==actor) {
       const previousOperator=next.operator;
@@ -241,9 +251,8 @@ export function createMapCharacters(size) {
   function stand(id,point,facing,area="") {
     const actor=actors.find(item=>item.id===id);
     if (!actor) return;
-    const duty=actor.duty;
-    if (duty.operator===actor) duty.operator=null;
-    duty.queue=duty.queue.filter(item=>item!==actor);
+    actor.orcaRide?.end();
+    leaveStation(actor);
     actor.visit={area,point:point.clone(),facing:facing.clone()};
     actor.heading=Math.atan2(facing.x,facing.z);
     presenting=area ? id : "";
@@ -253,6 +262,7 @@ export function createMapCharacters(size) {
   }
   function resume(id) {
     const actor=actors.find(item=>item.id===id);
+    actor?.orcaRide?.end();
     if (!actor?.visit) return;
     actor.visit=null;
     actor.heading=undefined;
@@ -262,10 +272,14 @@ export function createMapCharacters(size) {
     carryAge=0;
     pull=0;
     held=actors.find(a=>a.id===id)??null;
-    if (held) carryPoint.copy(held.root.position);
+    if (held) {
+      carryPoint.copy(held.root.position);
+      held.orcaRide?.end();
+      held.root.position.copy(carryPoint);
+    }
     return held;
   }
-  return {group,actors,duties,update,watch,place,lift,stand,resume,endIntro(){presenting="";},
+  return {group,actors,duties,update,watch,place,lift,stand,resume,leaveStation,endIntro(){presenting="";},
     moveHeld(point,dx=0){
       if (!held) return;
       carryPoint.copy(point);
