@@ -72,18 +72,68 @@
     }]));
     const lifetime = new AbortController(), events = { signal: lifetime.signal };
     const synth = window.speechSynthesis;
+    const steps = window.FamilyDayGuideWalk;
+    const hasDance = typeof steps?.danceAt === "function";
     readButton.hidden = !synth || typeof window.SpeechSynthesisUtterance !== "function";
-    let scene = null, requested = false, inView = !window.IntersectionObserver;
-    let episode = 0, beat = 0, idleTimer = 0;
+    let scene = null, requested = false, sceneChecked = false, inView = !window.IntersectionObserver;
+    let episode = 0, beat = hasDance ? 2 : 0, idleTimer = 0;
     let chat = null, delivering = false, talkTimer = 0, inkFrame = 0;
     let voiceEnabled = false, utterance = null;
     const visible = () => inView && !document.hidden && !dialog.open;
+    let danceStart=null, danceHeld=0, spriteFrame=0, paintedFrame=-1;
+    const sprites=[];
+    const danceMS=()=>danceHeld+(danceStart===null ? 0 : performance.now()-danceStart);
+    const sampleDance=()=>steps.danceAt(Math.min(danceMS()/1000,steps.favouriteSeconds-.001));
+
+    function updateDanceClock(cue,animate) {
+      if (!cue.dance) { danceHeld=0; danceStart=null; }
+      else if (animate && danceStart===null) danceStart=performance.now();
+      else if (!animate && danceStart!==null) { danceHeld=danceMS(); danceStart=null; }
+      plaza.toggleAttribute("data-dancing",Boolean(cue.dance && animate));
+      if (!plaza.hasAttribute("data-dancing")) delete plaza.dataset.danceStep;
+    }
+
+    // 沒有 WebGL 或繪圖環境中斷時，才載入同一支舞的透明圖集。
+    function drawSprites() {
+      spriteFrame=0;
+      const step=sampleDance(), key=step.row*steps.frames+step.frame;
+      if (key!==paintedFrame) {
+        paintedFrame=key;
+        const position=(100*step.frame/(steps.frames-1))+"% "+(100*step.row/(steps.partnerRows-1))+"%";
+        for (const sprite of sprites) sprite.style.backgroundPosition=position;
+        plaza.dataset.danceStep=step.name;
+      }
+      spriteFrame=requestAnimationFrame(drawSprites);
+    }
+    function syncSprites() {
+      const active=sceneChecked && plaza.hasAttribute("data-dancing") && plaza.dataset.figures!=="live";
+      if (!active) {
+        cancelAnimationFrame(spriteFrame); spriteFrame=0; paintedFrame=-1;
+        return;
+      }
+      if (!sprites.length) for (const [id,{button}] of actors) {
+        const sprite=document.createElement("span"), image=new Image();
+        sprite.className="plaza-dance-sprite";
+        sprite.setAttribute("aria-hidden","true");
+        sprite.style.backgroundSize=(steps.frames*100)+"% "+(steps.partnerRows*100)+"%";
+        button.querySelector(".plaza-figure").append(sprite);
+        sprites.push(sprite);
+        image.onload=()=>{
+          if (lifetime.signal.aborted) return;
+          sprite.style.backgroundImage='url("'+image.src+'")';
+          sprite.dataset.ready="";
+        };
+        image.src="assets/family-guides/walk/"+id+"-ensemble.webp";
+      }
+      if (!spriteFrame) drawSprites();
+    }
 
     function currentCue() {
       if (chat) return { speaker: chat.speaker, partner: chat.partner, speaking: delivering || Boolean(utterance), line: "" };
-      if (beat === 2) return { speaker: "", partner: "", speaking: false, line: "" };
-      const pair = exchanges[episode], [speaker, zh, en] = pair[beat];
-      return { speaker, partner: pair[1 - beat][0], speaking: true, line: words(zh, en) };
+      if (beat === 2 && motion.enabled) return { speaker:"", partner:"", speaking:false, line:"", dance:hasDance };
+      const lineIndex=beat===2 ? 0 : beat;
+      const pair = exchanges[episode], [speaker, zh, en] = pair[lineIndex];
+      return { speaker, partner: pair[1-lineIndex][0], speaking: true, line: words(zh, en) };
     }
 
     function paintCast() {
@@ -99,7 +149,10 @@
         const text = leads && !chat ? cue.line : "";
         if (bubble.textContent !== text) bubble.textContent = text;
       }
-      scene?.setState(visible() && motion.enabled, cue);
+      const animate=visible() && motion.enabled;
+      updateDanceClock(cue,animate && sceneChecked);
+      scene?.setState(animate,cue);
+      syncSprites();
     }
 
     function finishInk() {
@@ -166,17 +219,21 @@
       paintCast();
       if (onScreen && !requested) {
         requested = true;
-        import("./home-scene.js?v=3").then(({ createHomeScene }) => {
+        import("./home-scene.js?v=4").then(({ createHomeScene }) => {
           if (lifetime.signal.aborted) return;
-          scene = createHomeScene(plaza);
-          scene?.setState(visible() && motion.enabled, currentCue());
-        }).catch(() => { plaza.dataset.figures = "still"; });
+          scene = createHomeScene(plaza,sampleDance);
+        }).catch(() => { plaza.dataset.figures = "still"; }).finally(()=>{
+          if (lifetime.signal.aborted) return;
+          sceneChecked=true;
+          sync();
+        });
       }
-      if (!chat && animate) {
-        const delay = beat === 2 ? 7000 + Math.random() * 3300 : 5100 + Math.random() * 900;
+      if (!chat && animate && (beat!==2 || !hasDance || sceneChecked)) {
+        const delay = beat===2 && hasDance ? Math.max(80,steps.favouriteSeconds*1000-danceMS()+35)
+          : beat===2 ? 7400 : 5100+Math.random()*900;
         idleTimer = setTimeout(() => {
           beat = (beat + 1) % 3;
-          if (beat === 0) episode = (episode + 1) % exchanges.length;
+          if (beat === 2) episode = (episode + 1) % exchanges.length;
           sync();
         }, delay);
       }
@@ -265,7 +322,7 @@
       speech.hidden = true;
       panel.hidden = true;
       announce.textContent = "";
-      beat = 0;
+      beat = hasDance ? 2 : 0;
       episode = (episode + 1) % exchanges.length;
       sync();
       if (focusTarget) {
@@ -314,6 +371,8 @@
     viewport?.observe(section);
     const modal = new MutationObserver(sync);
     modal.observe(dialog, { attributes: true, attributeFilter: ["open"] });
+    const graphics = new MutationObserver(syncSprites);
+    graphics.observe(plaza,{attributes:true,attributeFilter:["data-figures"]});
     document.addEventListener("visibilitychange", sync, events);
     window.addEventListener("pagehide", event => {
       // 瀏覽器快取整頁前先收合，按上一頁回來時從四位嚮導開始。
@@ -328,9 +387,11 @@
         clearTimeout(idleTimer);
         clearTimeout(talkTimer);
         cancelAnimationFrame(inkFrame);
+        cancelAnimationFrame(spriteFrame);
         stopReading();
         viewport?.disconnect();
         modal.disconnect();
+        graphics.disconnect();
         scene?.destroy();
       }
     };

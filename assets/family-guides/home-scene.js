@@ -1,10 +1,11 @@
 import { DirectionalLight, Group, HemisphereLight, OrthographicCamera, Scene, Vector2, Vector3, WebGLRenderer } from "three";
-import { createGuideModels } from "./guide-models.js?v=3";
+import { createGuideModels } from "./guide-models.js?v=4";
+import { createFavouriteDance, favouritePose } from "./dance-poses.js?v=1";
 
 const restingAngles = { green: .24, elementary: .16, secondary: -.13, aqua: -.24 };
 
 // 四位公仔共用同一張透明畫布，位置和大小跟隨可用滑鼠、觸控及鍵盤操作的角色按鈕。
-export function createHomeScene(plaza) {
+export function createHomeScene(plaza, sampleDance) {
   const canvas = plaza.querySelector("canvas");
   const settings = { alpha: true, antialias: true, powerPreference: "low-power" };
   const gl = canvas.getContext("webgl2", settings);
@@ -47,20 +48,21 @@ export function createHomeScene(plaza) {
     body.rotation.order = "YXZ";
     scene.add(anchor);
     anchor.add(body);
-    return { id, socket, body, anchor, shoulder, rig, eyes, eyeCenter, gaze: new Vector2(),
+    const dance=createFavouriteDance(models,body,rig,id);
+    return { id, socket, body, anchor, shoulder, rig, eyes, eyeCenter, dance, gaze: new Vector2(),
       mouth: body.getObjectByName("guide-mouth"), angle: restingAngles[id], attention: 0 };
   });
 
   const byId = new Map(figures.map(figure => [figure.id, figure]));
-  let running = false, speaker = "", partner = "", delivering = false, pointed = "";
+  let running = false, speaker = "", partner = "", delivering = false, pointed = "", dancing = false;
   let frame = 0, last = 0, elapsed = 0, disposed = false;
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
   const cursor = new Vector2(), stageCursor = new Vector2(), targetGaze = new Vector2(), eyeWorld = new Vector3();
   let tracking = false;
   // 以每位角色雙眼的實際位置對準游標，轉身、捲動及手機換排後仍各自看向同一點。
-  function aimEyes(figure, blend) {
-    targetGaze.set(0, 0);
+  function aimEyes(figure, blend, restingX=0) {
+    targetGaze.set(restingX, 0);
     if (tracking) {
       figure.body.localToWorld(eyeWorld.copy(figure.eyeCenter));
       targetGaze.set(stageCursor.x - eyeWorld.x, stageCursor.y - eyeWorld.y);
@@ -82,8 +84,19 @@ export function createHomeScene(plaza) {
     }
     const gazeBlend = dt ? 1 - Math.exp(-14 * dt) : 1;
     const lead = byId.get(speaker), companion = byId.get(partner);
+    const step = running && dancing ? sampleDance() : null;
+    const pose = step && favouritePose(step.name,step.phase);
+    if (step && plaza.dataset.danceStep!==step.name) plaza.dataset.danceStep=step.name;
     figures.forEach((figure, index) => {
       const { id, body, rig, shoulder, mouth } = figure;
+      figure.dance.setActive(Boolean(pose));
+      if (pose) {
+        const mirror=index%2===1;
+        figure.dance.apply(pose,mirror);
+        mouth.scale.y=1;
+        aimEyes(figure,gazeBlend,pose.gazeX*(mirror ? -1 : 1));
+        return;
+      }
       const talking = id === speaker && delivering && running;
       const listening = id === partner && Boolean(lead);
       const other = listening ? lead : id === speaker ? companion : null;
@@ -115,7 +128,7 @@ export function createHomeScene(plaza) {
       aimEyes(figure, gazeBlend);
     });
     renderer.render(scene, camera);
-    plaza.dataset.figures = "live";
+    if (plaza.dataset.figures!=="live") plaza.dataset.figures = "live";
   }
 
   function layout() {
@@ -153,6 +166,7 @@ export function createHomeScene(plaza) {
     speaker = cue.speaker;
     partner = cue.partner;
     delivering = cue.speaking;
+    dancing = Boolean(cue.dance);
     if (!running || gl.isContextLost()) {
       tracking = false;
       cancelAnimationFrame(frame);
@@ -184,7 +198,7 @@ export function createHomeScene(plaza) {
     frame = 0;
     last = 0;
   }, options);
-  canvas.addEventListener("webglcontextrestored", () => { layout(); setState(running, { speaker, partner, speaking: delivering }); }, options);
+  canvas.addEventListener("webglcontextrestored", () => { layout(); setState(running, { speaker, partner, speaking: delivering, dance:dancing }); }, options);
   const resize = new ResizeObserver(layout);
   resize.observe(plaza);
   for (const { socket } of figures) resize.observe(socket);

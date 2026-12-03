@@ -80,6 +80,10 @@
 .plaza-canvas { opacity: 0; }
 .guide-plaza[data-figures="live"] .plaza-canvas { opacity: 1; }
 .guide-plaza[data-figures="live"] .plaza-figure img { opacity: 0; }
+.plaza-dance-sprite { display: none; position: absolute; width: 126%; height: 126%; left: -13%; bottom: -1.5%; background-repeat: no-repeat; pointer-events: none; }
+.plaza-spot:nth-child(even) .plaza-dance-sprite { transform: scaleX(-1); }
+.guide-plaza[data-dancing][data-figures="still"] .plaza-dance-sprite[data-ready] { display: block; }
+.guide-plaza[data-dancing][data-figures="still"] .plaza-figure:has(.plaza-dance-sprite[data-ready]) img { opacity: 0; }
 .plaza-bubble {
   position: absolute; left: 50%; bottom: calc(100% - var(--talk-room) + 8px); z-index: 1;
   width: max-content; max-width: min(calc(100% + 12px), 21ch); margin: 0; padding: 8px 13px;
