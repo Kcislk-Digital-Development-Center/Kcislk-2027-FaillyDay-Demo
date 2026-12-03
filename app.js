@@ -1646,7 +1646,9 @@
       return;
     }
     main.innerHTML = renderPage[page](state);
-    if (page === "home") homeStage = guides.mountHome(main.querySelector("[data-home-guides]"), festivalMotion, dialog);
+    if (page === "home") {
+      homeStage = window.FamilyDayPlaza.mount(main.querySelector("[data-home-guides]"), festivalMotion, dialog, () => guideContext(readState()));
+    }
     syncQrCamera();
     if (page === "schedule") updateTimetableLine();
     refreshDiningData();
@@ -2366,15 +2368,6 @@
         break;
       case "qr": showQr(); break;
       case "toggle-festival": festivalMotion.toggle(); break;
-      case "guide-home": {
-        const id = button.dataset.guide;
-        if (currentPage() !== "home" || !isFamily() || !Object.hasOwn(guides.cast, id)) break;
-        const name = guides.words(...guides.cast[id].name);
-        button.focus({ preventScroll: true });
-        showDialog(guides.words("找" + name + "聊聊", "Ask " + name),
-          `<div class="guide-dialog" data-guide-speech>${guides.speech(id, "", guideContext(readState()), true)}</div>`);
-        break;
-      }
       case "guide-map": showMapGuide(button.dataset.guide); break;
       case "guide-visit":
       case "guide-resume":

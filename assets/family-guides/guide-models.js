@@ -2,7 +2,7 @@ import {
   BoxGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, LatheGeometry, MathUtils, Mesh, MeshStandardMaterial, QuadraticBezierCurve3, Shape, SphereGeometry, TubeGeometry, Vector2, Vector3
 } from "three";
 import { addPrincipalHair } from "./principal-hair.js?v=3";
-import { addElementaryFace } from "./elementary-face.js?v=2";
+import { addElementaryFace } from "./elementary-face.js?v=3";
 
 // 首頁和校園地圖共用同一套公仔幾何、衣著與隨身道具。
 export function createGuideModels() {
@@ -43,6 +43,17 @@ export function createGuideModels() {
     return mesh;
   }
 
+  // 嘴型繞嘴唇本身縮放，靜止時與地圖原本的公仔完全重合。
+  function mouthAt(parent, y) {
+    const joint = new Group(), lips = new Group();
+    joint.name = "guide-mouth";
+    joint.position.y = y;
+    lips.position.y = -y;
+    parent.add(joint);
+    joint.add(lips);
+    return lips;
+  }
+
   function mascot(parent, green) {
     if (green) {
       plate(parent, 0x81a674, [[-1.65,.22],[-2.04,.78],[-1.68,1.35],[-2,2],[-1.97,2.64],[-1.38,3.04],[-1.02,3.49],[-.38,3.31],[.26,3.7],[.83,3.26],[1.47,3.23],[1.67,2.65],[2.04,2.26],[1.78,1.61],[1.94,.91],[1.56,.52],[1.25,.08],[.61,.21],[.12,-.02],[-.52,.25],[-1.1,.08]], .78, 0, .19, -.4);
@@ -54,10 +65,11 @@ export function createGuideModels() {
       oval(parent, cream, x, y, face, .42, .44, .24);
       oval(parent, green ? ink : 0x4f9099, x-.04, y-.04, face+.22, .19, .19, .07);
     }
+    const lips = mouthAt(parent, green ? 2.23 : 2.08);
     if (green) {
-      plate(parent, paprika, [[-.58,2.15],[.34,2.47],[.24,2.02],[-.11,1.88]], .06, 0, 0, .53);
+      plate(lips, paprika, [[-.58,2.15],[.34,2.47],[.24,2.02],[-.11,1.88]], .06, 0, 0, .53);
     } else {
-      stroke(parent, paprika, [[-.51,2.13,1.01],[.19,.96,1.04],[.98,2.13,.85]], .095);
+      stroke(lips, paprika, [[-.51,2.13,1.01],[.19,.96,1.04],[.98,2.13,.85]], .095);
     }
   }
 
@@ -136,7 +148,8 @@ export function createGuideModels() {
     oval(parent,jacket,.87,1.78,.06,.31,.46,.28).rotation.z=.32;
     oval(parent,jacket,1.03,1.67,.33,.22,.22,.33).rotation.x=-.22;
     const keepsake = principalKeepsake(parent, elementary);
-    if (elementary) addElementaryFace(parent,skin,oval);
+    const lips = mouthAt(parent, elementary ? 2.67 : 2.77);
+    if (elementary) addElementaryFace(parent,skin,oval,lips);
     else {
       oval(parent,skin,0,3.04,.07,1.03,1.045,.83);
       for (const side of [-1,1]) {
@@ -146,7 +159,7 @@ export function createGuideModels() {
       }
       oval(parent,0xe1a57e,0,2.99,.892,.15,.19,.145);
       for (const x of [-.4,.4]) oval(parent,ink,x,3.13,.88,.11,.12,.055);
-      stroke(parent,ink,[[-.25,2.78,.89],[0,2.53,.92],[.28,2.79,.88]],.045);
+      stroke(lips,ink,[[-.25,2.78,.89],[0,2.53,.92],[.28,2.79,.88]],.045);
     }
     addPrincipalHair(parent,elementary);
     if (elementary) {

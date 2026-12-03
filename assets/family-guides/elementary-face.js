@@ -20,7 +20,7 @@ function faceDepth(x,y) {
 }
 
 // 五官全由曲面與曲線構成；顴骨、眼窩與鼻樑直接塑入頭型，轉到側面仍有輪廓。
-export function addElementaryFace(parent,skin,oval) {
+export function addElementaryFace(parent,skin,oval,lips = parent) {
   const head=new SphereGeometry(1,48,40);
   const position=head.attributes.position,source=new Vector3(),colors=[];
   const base=new Color(skin),cheek=new Color(0xe49e8a),shade=new Color();
@@ -41,7 +41,7 @@ export function addElementaryFace(parent,skin,oval) {
     return materials.get(color);
   }
   // 每條帶面沿臉弧向外隆起，端點收尖，避免平面眼白或懸空的眉毛。
-  function band(color,sample,offset,roundness) {
+  function band(color,sample,offset,roundness,target = parent) {
     const vertices=[],indices=[],columns=22,rows=4;
     for(let j=0;j<=rows;j++) for(let i=0;i<=columns;i++) {
       const u=i/columns,v=j/rows,[x,bottom,top]=sample(u),y=MathUtils.lerp(bottom,top,v);
@@ -51,7 +51,7 @@ export function addElementaryFace(parent,skin,oval) {
     const geometry=new BufferGeometry();
     geometry.setAttribute("position",new Float32BufferAttribute(vertices,3));
     geometry.setIndex(indices);geometry.computeVertexNormals();
-    parent.add(new Mesh(geometry,material(color)));
+    target.add(new Mesh(geometry,material(color)));
   }
 
   for (const side of [-1,1]) {
@@ -76,7 +76,7 @@ export function addElementaryFace(parent,skin,oval) {
     },.018,.016);
   }
   const smile=u=>{const arc=Math.sin(Math.PI*u);return [(u-.5)*.66,2.684-.172*arc,2.684-.044*arc];};
-  band(0x8c4841,smile,.018,.008);
-  band(0xffebcf,u=>{const [x,,top]=smile(u),arc=Math.sin(Math.PI*u);return [x,top-.074*arc,top-.011*arc];},.031,.006);
-  band(0xc87b6b,u=>{const [x,bottom]=smile(u);return [x,bottom-.037*Math.sin(Math.PI*u),bottom+.005];},.02,.013);
+  band(0x8c4841,smile,.018,.008,lips);
+  band(0xffebcf,u=>{const [x,,top]=smile(u),arc=Math.sin(Math.PI*u);return [x,top-.074*arc,top-.011*arc];},.031,.006,lips);
+  band(0xc87b6b,u=>{const [x,bottom]=smile(u);return [x,bottom-.037*Math.sin(Math.PI*u),bottom+.005];},.02,.013,lips);
 }

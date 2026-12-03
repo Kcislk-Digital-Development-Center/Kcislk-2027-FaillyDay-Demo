@@ -1,5 +1,5 @@
 import { DirectionalLight, Group, HemisphereLight, OrthographicCamera, Scene, WebGLRenderer } from "three";
-import { createGuideModels } from "./guide-models.js?v=1";
+import { createGuideModels } from "./guide-models.js?v=2";
 
 const restingAngles = { green: .24, elementary: .16, secondary: -.13, aqua: -.24 };
 
@@ -41,31 +41,47 @@ export function createHomeScene(plaza) {
     body.rotation.order = "YXZ";
     scene.add(anchor);
     anchor.add(body);
-    return { id, socket, body, anchor, shoulder, rig, attention: 0 };
+    return { id, socket, body, anchor, shoulder, rig, mouth: body.getObjectByName("guide-mouth"), angle: restingAngles[id], attention: 0 };
   });
 
-  let running = false, speaker = "", pointed = "", frame = 0, last = 0, elapsed = 0, disposed = false;
+  const byId = new Map(figures.map(figure => [figure.id, figure]));
+  let running = false, speaker = "", partner = "", delivering = false, pointed = "";
+  let frame = 0, last = 0, elapsed = 0, disposed = false;
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
   function draw(dt) {
     if (disposed || gl.isContextLost()) return;
     elapsed += dt;
+    const lead = byId.get(speaker), companion = byId.get(partner);
     figures.forEach((figure, index) => {
-      const { id, body, rig, shoulder } = figure;
-      const target = running && (id === pointed || id === speaker) ? 1 : 0;
-      figure.attention += (target - figure.attention) * (dt ? Math.min(1, dt * 5) : 1);
-      const attention = figure.attention;
+      const { id, body, rig, shoulder, mouth } = figure;
+      const talking = id === speaker && delivering && running;
+      const listening = id === partner && Boolean(lead);
+      const other = listening ? lead : id === speaker ? companion : null;
+      const ease = dt ? Math.min(1, dt * 6) : 1;
+      const emphasis = running && (talking || id === pointed && !other) ? 1 : 0;
+      figure.attention += (emphasis - figure.attention) * ease;
       const beat = running ? Math.sin(elapsed * 2.1 + index * 1.72) : 0;
-      const nod = running ? Math.sin(elapsed * 4.7 + index) : 0;
-      body.rotation.y = restingAngles[id] * (1 - .65 * attention) + beat * .055;
-      body.rotation.x = .055 + nod * attention * .048;
-      body.rotation.z = beat * (rig ? .014 : .029) + nod * attention * .022;
-      body.position.y = running ? (beat + 1) * (rig ? .022 : .06) + attention * .065 : 0;
+      const syllable = running ? (.5 + .5 * Math.sin(elapsed * 16 + .7 * Math.sin(elapsed * 5))) : 0;
+      const nod = running ? Math.sin(elapsed * (listening ? 3.4 : 4.7) + index) : 0;
+      // 以實際的畫面站位決定轉頭方向，兩排的手機版也能看向接話的同伴。
+      const dx = other ? other.anchor.position.x - figure.anchor.position.x : 0;
+      const dy = other ? other.anchor.position.y - figure.anchor.position.y : 0;
+      const distance = Math.hypot(dx, dy) || 1;
+      const towards = dx / distance, height = dy / distance;
+      const angle = other ? towards * (listening ? .62 : .46) : restingAngles[id] * (1 - .65 * figure.attention);
+      figure.angle += (angle - figure.angle) * ease;
+      body.rotation.y = figure.angle + beat * .035;
+      body.rotation.x = .055 - height * .14 + nod * (listening ? .075 : .045 * figure.attention);
+      body.rotation.z = beat * (rig ? .014 : .028) - towards * (listening ? .052 : .028);
+      body.position.x += (towards * (other ? .11 : 0) - body.position.x) * ease;
+      body.position.y = running ? (beat + 1) * (rig ? .022 : .055) + figure.attention * .065 : 0;
+      mouth.scale.y = 1 + (talking ? syllable * (rig ? .32 : .40) : 0);
       if (rig) {
-        shoulder.rotation.z = -.05 - attention * (.52 + .18 * nod);
-        rig.keepsake.rotation.z = (id === "secondary" ? -.10 : 0) + beat * .04;
+        shoulder.rotation.z = -.05 - figure.attention * (.46 + .22 * nod) - (listening ? .075 : 0);
+        rig.keepsake.rotation.z = (id === "secondary" ? -.10 : 0) + beat * .035 + towards * .035;
       } else {
-        body.scale.set(1 - .012 * beat, 1 + .022 * beat, 1);
+        body.scale.set(1 - .012 * beat, 1 + .022 * beat + (listening ? nod * .013 : 0), 1);
       }
     });
     renderer.render(scene, camera);
@@ -102,9 +118,11 @@ export function createHomeScene(plaza) {
     frame = requestAnimationFrame(tick);
   }
 
-  function setState(animate, activeSpeaker) {
+  function setState(animate, cue) {
     running = animate;
-    speaker = activeSpeaker;
+    speaker = cue.speaker;
+    partner = cue.partner;
+    delivering = cue.speaking;
     if (!running || gl.isContextLost()) {
       cancelAnimationFrame(frame);
       frame = 0;
@@ -126,7 +144,7 @@ export function createHomeScene(plaza) {
     frame = 0;
     last = 0;
   }, options);
-  canvas.addEventListener("webglcontextrestored", () => { layout(); setState(running, speaker); }, options);
+  canvas.addEventListener("webglcontextrestored", () => { layout(); setState(running, { speaker, partner, speaking: delivering }); }, options);
   const resize = new ResizeObserver(layout);
   resize.observe(plaza);
   for (const { socket } of figures) resize.observe(socket);
