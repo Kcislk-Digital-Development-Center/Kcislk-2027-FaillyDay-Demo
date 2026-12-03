@@ -10,9 +10,10 @@ import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=
 import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=14";
 import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=4";
 import { createMapChairman } from "./assets/family-guides/map-chairman.js?v=2";
+import { createMapDirectorSun } from "./assets/family-guides/map-director-sun.js?v=1";
 import { createMapOrca } from "./assets/family-guides/map-orca.js?v=1";
 import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=5";
-import { attachNameplate, bindCampusPlay, placeNameplate } from "./assets/family-guides/campus-play.js?v=11";
+import { attachNameplate, bindCampusPlay, placeNameplate } from "./assets/family-guides/campus-play.js?v=12";
 import { choosePropView } from "./assets/family-guides/prop-view.js?v=2";
 import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=7";
 import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=5";
@@ -133,6 +134,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const population = createCampusStudents(campusSize,characters.actors,toys);
   const orca=createMapOrca(campusSize);
   const chairman=createMapChairman(campusSize,roofs,landmarks);
+  const directorSun=createMapDirectorSun(campusSize);
   const people=[...characters.actors,...population.students,...population.helpers];
   const fairground = createCampusDetails(campusSize);
   const { cast, words } = window.FamilyDayGuides;
@@ -156,8 +158,8 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   }
   const pickTargets = characters.actors.flatMap(actor => [actor.root,actor.duty.station.group]);
   const peopleColliders=[...population.students,...population.helpers].map(person=>person.collider);
-  pickTargets.push(...peopleColliders,...Object.values(toys.sites),orca.body,chairman.group);
-  scene.add(campus,fairground,decorations.group,guides,characters.group,population.group,toys.group,orca.group,chairman.group,chairman.parcels);
+  pickTargets.push(...peopleColliders,...Object.values(toys.sites),orca.body,chairman.group,directorSun.collider);
+  scene.add(campus,fairground,decorations.group,guides,characters.group,population.group,toys.group,orca.group,chairman.group,chairman.parcels,directorSun.root);
 
   const camera = new OrthographicCamera(-1, 1, 1, -1, .5, 420);
   camera.position.copy(overviewTarget).add(overviewOffset);
@@ -190,6 +192,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   // 幫可直接點選的道具預留畫面位置，也留出花燈搖擺與籤紙升起的空間。
   const toyFootprints = Object.values(toys.sites).map(root => labelFootprint(new Box3().setFromObject(root).expandByScalar(.65)));
   toyFootprints.push(labelFootprint(orca.bounds));
+  toyFootprints.push(labelFootprint(new Box3().setFromObject(directorSun.root)));
   pickTargets.push(...[...landmarks.values()].map(({model})=>model));
   const labelRay = new Vector3(), followTarget = new Vector3();
   const sightRay = new Raycaster(undefined,undefined,.08,26);
@@ -198,7 +201,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const propObstacles = [
     ...sightBlockers, ...decorations.group.children.filter(node => node.isGroup),
     ...Object.values(toys.sites), ...Array.from(characters.duties.values(), duty => duty.station.group),
-    ...characters.actors.map(actor => actor.body), ...peopleColliders
+    ...characters.actors.map(actor => actor.body), ...peopleColliders, directorSun.collider
   ];
   const picking = new Raycaster();
   const pointer = new Vector2();
@@ -224,7 +227,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
 
   const tour=createVenueTour({scene,centers,landmarks,landingSurfaces,roofs,campusSize,redraw:redrawCharacters});
   const canAnimate=()=>festivalMotion.enabled;
-  const play=bindCampusPlay(view,{population,toys,orca,chairman,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,
+  const play=bindCampusPlay(view,{population,toys,orca,chairman,directorSun,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,
     frame(point,width,height,{ prop, helper, orcaView, chairmanView } = {}) {
       characters.endIntro();
       watchArrival=null;
@@ -645,7 +648,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     picking.setFromCamera(pointer,camera);
     let hit = picking.intersectObjects(pickTargets,true)[0]?.object;
     if (!hit && perspective === "top") hit = picking.intersectObjects(hitAreas)[0]?.object;
-    while (hit && !hit.userData.chairman && !hit.userData.orca && !hit.userData.guideId && !hit.userData.stationGuide && !hit.userData.studentId && !hit.userData.helperId && !hit.userData.toyId && !hit.userData.areaId) hit=hit.parent;
+    while (hit && !hit.userData.chairman && !hit.userData.directorSun && !hit.userData.orca && !hit.userData.guideId && !hit.userData.stationGuide && !hit.userData.studentId && !hit.userData.helperId && !hit.userData.toyId && !hit.userData.areaId) hit=hit.parent;
     if (hit?.userData.studentId) {
       const student=population.students.find(person=>person.id===hit.userData.studentId);
       if (!studentVisible(student)) return;
@@ -671,6 +674,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     press = null;
     if (!tapped || !target) return;
     if(target.chairman) play.meetChairman();
+    else if(target.directorSun) play.meetDirectorSun();
     else if(target.orca) play.watchOrca();
     else if(target.toyId) play.playToy(target.toyId);
     else if(target.studentId) play.greetStudent(target.studentId);
@@ -731,6 +735,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
       for (const geometry of geometries) geometry.dispose();
       for (const material of materials) material.dispose();
       chairman.disposeTextures();
+      directorSun.disposeTextures();
       renderer.dispose();
       if (!gl.isContextLost()) renderer.forceContextLoss();
     }

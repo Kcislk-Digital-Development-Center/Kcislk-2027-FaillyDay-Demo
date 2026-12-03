@@ -66,14 +66,16 @@ export function placeNameplate(target, head, bounds, occupied) {
   }
 }
 
-export function bindCampusPlay(view,{population,toys,orca,chairman,camera,words,cast,frame,redraw,canAnimate,signal}) {
+export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,camera,words,cast,frame,redraw,canAnimate,signal}) {
   const bar=document.createElement("div");
   bar.className="campus-play";bar.hidden=true;
   bar.setAttribute("role","group");bar.setAttribute("aria-label",words("校園互動","Campus play"));
   const heading=document.createElement("strong");
   heading.className="campus-play-title";heading.textContent=words("校園互動","Campus play");
   bar.append(heading);
-  const choices=[{id:"chairman",icon:"🧧",label:["董事長","Chairman"]},{id:"orca",icon:"🐋",label:["看虎鯨","Find the orca"]},{id:"helpers",icon:"👋",label:["看夥伴示範","Meet the hosts"]},...toyActions];
+  const chairmanLabel=["董事長","Chairman"], directorLabel=["孫總監","Director Sun"];
+  const choices=[{id:"chairman",icon:"🧧",label:chairmanLabel},{id:"director-sun",icon:"👓",label:directorLabel},
+    {id:"orca",icon:"🐋",label:["看虎鯨","Find the orca"]},{id:"helpers",icon:"👋",label:["看夥伴示範","Meet the hosts"]},...toyActions];
   for(const {id,icon,label} of choices) {
     const button=document.createElement("button");
     button.type="button";button.dataset.campusAction=id;
@@ -119,15 +121,18 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,camera,words,
     const stem = attachNameplate(view, button);
     return {student,button,stem,x:0,y:0};
   });
-  const name = words("董事長","Chairman");
-  const chairmanButton = document.createElement("button");
-  chairmanButton.type = "button";
-  chairmanButton.className = "map-nameplate";
-  chairmanButton.dataset.chairman = "";
-  chairmanButton.textContent = name;
-  chairmanButton.hidden = true;
-  chairmanButton.addEventListener("click", meetChairman, {signal});
-  const chairmanTarget = {button:chairmanButton, stem:attachNameplate(view,chairmanButton)};
+  const name = words(...chairmanLabel), directorName = words(...directorLabel);
+  const greeterTargets = [
+    {key:"chairman", label:name, root:chairman.group, height:6.65, faceHeight:4.85, greet:meetChairman},
+    {key:"directorSun", label:directorName, root:directorSun.root, height:directorSun.headHeight,
+      faceHeight:directorSun.headHeight*.75, greet:meetDirectorSun}
+  ].map(person=>{
+    const button=document.createElement("button");
+    button.type="button";button.className="map-nameplate";button.hidden=true;
+    button.dataset[person.key]="";button.textContent=person.label;
+    button.addEventListener("click",person.greet,{signal});
+    return {...person,button,stem:attachNameplate(view,button)};
+  });
 
   const replies=new Map();
   function forgetReply(person) {
@@ -210,6 +215,12 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,camera,words,
       ? ["新年快樂！紅包收好囉！","Happy New Year! Enjoy your red envelope!"]
       : ["這個紅包送給你，祝你新年快樂！","A red envelope for you. Happy New Year!"], "chairman");
   }
+  function meetDirectorSun() {
+    clear();
+    frame(directorSun.root.position,16,14);
+    say(directorSun.root,directorSun.headHeight,directorName,
+      ["歡迎來到家庭日！一起來中庭草地走走吧。","Welcome to Family Day! Come explore the courtyard lawn together."],"director-sun");
+  }
   function watchOrca() {
     clear();
     frame(orca.group.position,26,20,{orcaView:true});
@@ -250,6 +261,7 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,camera,words,
       helperIndex=(helperIndex+1)%hosts.length;
       meetHelper(hosts[helperIndex].id,true);
     } else if (id==="chairman") meetChairman();
+    else if (id==="director-sun") meetDirectorSun();
     else if (id==="orca") watchOrca();
     else playToy(id,true);
   },{signal});
@@ -274,7 +286,7 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,camera,words,
       partner:helper.audience?.root,partnerHeight:3.5};
   }
   function projectTargets(bounds, occupied) {
-    placeNameplate(chairmanTarget, position(chairman.group,6.65,bounds,0), bounds, occupied);
+    for (const target of greeterTargets) placeNameplate(target,position(target.root,target.height,bounds,0),bounds,occupied);
     for (const target of targets) {
       const {student} = target;
       const head = position(student.root, student.headHeight, bounds, 0);
@@ -285,10 +297,10 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,camera,words,
     }
   }
   function project(bounds,tools,obstacles) {
-    const face=position(chairman.group,4.85,bounds,0);
-    if(face) {
-      const unit=bounds.width*camera.zoom/(camera.right-camera.left);
-      obstacles.push({left:face.x-1.55*unit,right:face.x+1.55*unit,top:face.y-1.5*unit,bottom:face.y+1.5*unit});
+    const unit=bounds.width*camera.zoom/(camera.right-camera.left);
+    for (const target of greeterTargets) {
+      const face=position(target.root,target.faceHeight,bounds,0);
+      if(face) obstacles.push({left:face.x-1.55*unit,right:face.x+1.55*unit,top:face.y-1.5*unit,bottom:face.y+1.5*unit});
     }
     projectTargets(bounds,obstacles);
     let showingReply=false;
@@ -388,11 +400,11 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,camera,words,
   }
   signal.addEventListener("abort",()=>{
     clear();bar.remove();cloud.remove();status.remove();
-    chairmanButton.remove();chairmanTarget.stem.remove();
+    for (const {button,stem} of greeterTargets) {button.remove();stem.remove();}
     chairman.group.removeEventListener("envelope-given",onEnvelope);
     for(const person of [...replies.keys()])forgetReply(person);
     if(readAloud && synth?.speaking)synth.cancel();
     for (const {button,stem} of targets) { button.remove();stem.remove(); }
   },{once:true});
-  return {project,setVisible,playToy,meetChairman,watchOrca,boarded,greetStudent,meetHelper,clear,followPoint,nearStudent,stopFollowing(){following=false;}};
+  return {project,setVisible,playToy,meetChairman,meetDirectorSun,watchOrca,boarded,greetStudent,meetHelper,clear,followPoint,nearStudent,stopFollowing(){following=false;}};
 }
