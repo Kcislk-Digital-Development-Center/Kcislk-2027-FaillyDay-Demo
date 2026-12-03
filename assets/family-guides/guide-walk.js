@@ -58,16 +58,22 @@
       music:{ file:"assets/family-guides/music/"+clip.audio }
     }))
   ];
-  const automaticInterval = 60_000;
+  const automaticInterval = 120_000;
   let nextAutomaticAt = null;
+  let conversationOpen = false;
   // 首頁舞台與頁底共用下一次開舞時間。離開畫面時不累積待播場次。
   function automaticDanceDelay() {
+    if (conversationOpen) return Infinity;
     const now = performance.now();
     nextAutomaticAt ??= now + automaticInterval;
     return Math.max(0, nextAutomaticAt - now);
   }
   function deferAutomaticDance() {
     nextAutomaticAt = performance.now() + automaticInterval;
+  }
+  function setConversationOpen(open) {
+    conversationOpen = open;
+    if (!open) deferAutomaticDance();
   }
   let danceBag=[];
   function nextDance(current) {
@@ -439,5 +445,5 @@
     };
   }
 
-  window.FamilyDayGuideWalk={ create,clips,frames,partnerClips,partnerRows,passGrip,nextDance,automaticDanceDelay,signatureSeconds,chorus,chorusRows,songClips };
+  window.FamilyDayGuideWalk={ create,clips,frames,partnerClips,partnerRows,passGrip,nextDance,automaticDanceDelay,setConversationOpen,signatureSeconds,chorus,chorusRows,songClips };
 })();

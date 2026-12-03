@@ -258,10 +258,6 @@
       if (lifetime.signal.aborted) return;
       const onScreen = visible(), animate = onScreen && motionAllowed();
       if (!chat && (!dance || !animate) && announce.textContent) announce.textContent = "";
-      if (animate && !chat && hasDance && (!dance || danceStart === null) && steps.automaticDanceDelay() === 0) {
-        danceHeld = 0;
-        dance = steps.nextDance(dance);
-      }
       plaza.toggleAttribute("data-chat-open", dialog.open);
       plaza.toggleAttribute("data-animated", animate);
       if (!onScreen) stopReading();
@@ -280,17 +276,20 @@
       }
       if (!chat && animate && !music?.waiting(plaza) && (!dance || danceReady())) {
         const delay = dance ? Math.max(20,dance.seconds*1000-danceMS()) : 5100+Math.random()*900;
-        const untilDance = !dance && hasDance ? steps.automaticDanceDelay() : Infinity;
         idleTimer = setTimeout(() => {
           if (dance) {
             dance=null;
             setPlayOnce(false);
-          } else if (delay <= untilDance) {
+          } else {
             lineIndex = 1 - lineIndex;
-            if (lineIndex === 0) episode = (episode + 1) % exchanges.length;
+            if (lineIndex === 0) {
+              // 讓第二位嚮導說完，兩句之間不插播舞蹈。
+              episode = (episode + 1) % exchanges.length;
+              if (hasDance && steps.automaticDanceDelay() === 0) dance = steps.nextDance();
+            }
           }
           sync();
-        }, Math.min(delay, untilDance));
+        }, delay);
       }
     }
 
@@ -319,6 +318,7 @@
       if (!Object.hasOwn(cast, source)) return;
       const guide = cast[source];
       if (topic && !guide.topics.includes(topic)) return;
+      if (!chat) steps?.setConversationOpen?.(true);
       setPlayOnce(false);
       const branch = followups[topic];
       const friend = branch?.pair.find(id => id !== source) || "";
@@ -373,6 +373,7 @@
       voiceEnabled = false;
       readButton.setAttribute("aria-pressed", "false");
       chat = null;
+      steps?.setConversationOpen?.(false);
       delivering = false;
       finishInk();
       speech.hidden = true;
@@ -478,6 +479,7 @@
     return {
       destroy() {
         lifetime.abort();
+        if (chat) steps?.setConversationOpen?.(false);
         music?.release(plaza);
         clearTimeout(idleTimer);
         clearTimeout(talkTimer);
