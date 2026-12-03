@@ -110,15 +110,15 @@ export function createCampusDetails(size) {
   }
 
   truck(48.8,50.9,-.48,coral);
-  truck(58.1,53.5,-.65,aqua);
-  tea(59.8,65.9,.12,.24);
+  truck(58.0,53.4,-.65,aqua);
+  tea(59.8,63.4,.12,.24);
   tea(57.6,79.3,-.23,4.95);
-  picnic(54.0,57.7,-.55,gold);
+  picnic(45.1,48.4,-.55,gold);
   picnic(61.4,71.3,-.35,aqua);
   picnic(42.3,39.8,-.15,cream);
-  craftTable(44.2,31.0,-.28,.22);
+  craftTable(45.2,29.5,-.28,.22);
   craftTable(69.6,33.9,.55,7.58);
-  produce(43.6,65.0,-.45,5.68);
+  produce(45.6,62.5,-.45,5.68);
   quietCorner(25.6,55.0,-.16,5.76);
   site(87.5,27.2,-.43);bench(0,0);bench(0,2.4);
 

@@ -1,5 +1,5 @@
 import { Vector3 } from "three";
-import { toyActions } from "./campus-toys.js?v=2";
+import { toyActions } from "./campus-toys.js?v=3";
 
 export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,redraw,canAnimate,signal}) {
   const bar=document.createElement("div");
@@ -46,7 +46,7 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
     if(!root) return;
     clear();
     const def=toyActions.find(item=>item.id===id);
-    if(focus) frame(root.position,17,16);
+    if(focus) frame(root.position,17,16,{prop:root});
     say(root,id==="fortune" ? 5.5 : 6.4,words(...def.title),toys.activate(id,canAnimate()),"toy");
   }
   function findStudent() {
@@ -55,7 +55,7 @@ export function bindCampusPlay(view,{population,toys,camera,words,cast,frame,red
     focused=population.students[index];
     const position=focused.root.position.clone();
     if(focused.exchange) position.lerp(focused.exchange.guide.root.position,.43);
-    frame(position,25,22,focused.exchange);
+    frame(position,25,22,{exchange:focused.exchange});
     status.textContent=words("找到一位康橋學生。","You found a KCIS student.");
     if(canAnimate()) following=true;
     else greetStudent(focused.id);

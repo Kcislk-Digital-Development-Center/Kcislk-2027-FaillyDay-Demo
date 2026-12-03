@@ -5,12 +5,13 @@ import {
 } from "three";
 import { OrbitControls } from "./vendor/three/OrbitControls.js";
 import { campusSize, createCampus } from "./directory-campus.js?v=7";
-import { createFestivalDecorations } from "./directory-festival.js?v=4";
-import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=2";
+import { createFestivalDecorations } from "./directory-festival.js?v=5";
+import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=3";
 import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=11";
 import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=1";
-import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=2";
-import { bindCampusPlay } from "./assets/family-guides/campus-play.js?v=3";
+import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=3";
+import { bindCampusPlay } from "./assets/family-guides/campus-play.js?v=4";
+import { choosePropView } from "./assets/family-guides/prop-view.js?v=1";
 import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=5";
 import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=3";
 
@@ -61,6 +62,12 @@ function createRegionGuides(centers) {
   }
   guides.visible = false;
   return { guides, hitAreas };
+}
+
+function labelFootprint(box, anchor = box.getCenter(new Vector3())) {
+  const { min, max } = box;
+  const corners = [min.x, max.x].flatMap(x => [min.y, max.y].flatMap(y => [min.z, max.z].map(z => new Vector3(x,y,z))));
+  return { anchor, corners };
 }
 
 function chooseLabelBox(model, label, bounds, occupied) {
@@ -128,11 +135,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const section = view.closest(".directory-map");
   for (const actor of characters.actors) {
     actor.caption = section.querySelector(`[data-guide-status="${actor.id}"]`);
-    const { min, max } = actor.duty.bounds;
-    actor.footprint = {
-      anchor: actor.duty.bounds.getCenter(new Vector3()),
-      corners: [min.x,max.x].flatMap(x=>[min.y,max.y].flatMap(y=>[min.z,max.z].map(z=>new Vector3(x,y,z))))
-    };
+    actor.footprint = labelFootprint(actor.duty.bounds);
     const button = document.createElement("button");
     const name = words(...cast[actor.id].name);
     button.type = "button";
@@ -174,16 +177,21 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const labels = [...view.querySelectorAll("[data-model-label]")].map(element => {
     const id = element.dataset.mapArea;
     const model = landmarks.get(id).model;
-    const { min, max } = new Box3().setFromObject(model);
-    const anchor = model.position.clone();
-    anchor.y = max.y + .35;
-    const corners = [min.x, max.x].flatMap(x => [min.y, max.y].flatMap(y => [min.z, max.z].map(z => new Vector3(x, y, z))));
-    return { id, element, anchor, corners, width: 0, height: 0, leader: view.querySelector(`[data-model-leader="${id}"]`) };
+    const box = new Box3().setFromObject(model);
+    const anchor = model.position.clone().setY(box.max.y + .35);
+    return { id, element, ...labelFootprint(box, anchor), width: 0, height: 0, leader: view.querySelector(`[data-model-leader="${id}"]`) };
   });
+  // 幫可直接點選的道具預留畫面位置，也留出花燈搖擺與籤紙升起的空間。
+  const toyFootprints = Object.values(toys.sites).map(root => labelFootprint(new Box3().setFromObject(root).expandByScalar(.65)));
   pickTargets.push(...[...landmarks.values()].map(({model})=>model));
   const labelRay = new Vector3(), followTarget = new Vector3();
   const sightRay = new Raycaster(undefined,undefined,.08,26);
   const sightBlockers = [...landingSurfaces,...Array.from(landmarks.values(),entry=>entry.model),fairground];
+  const propObstacles = [
+    ...sightBlockers, ...decorations.group.children.filter(node => node.isGroup),
+    ...Object.values(toys.sites), ...Array.from(characters.duties.values(), duty => duty.station.group),
+    ...characters.actors.map(actor => actor.body), ...population.students.map(student => student.collider)
+  ];
   let framedExchange=null;
   const picking = new Raycaster();
   const pointer = new Vector2();
@@ -209,12 +217,16 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const tour=createVenueTour(view,{scene,camera,centers,landmarks,landingSurfaces,roofs,campusSize,characters,redraw:redrawCharacters,signal});
   const canAnimate=()=>festivalMotion.enabled;
   const play=bindCampusPlay(view,{population,toys,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,
-    frame(point,width,height,exchange) {
+    frame(point,width,height,{ prop, exchange } = {}) {
       tour.dismiss();
       watchArrival=null;
       const target=point.clone().add(new Vector3(0,2.5,0));
       framedExchange=exchange || null;
-      const offset=perspective==="top" ? overheadOffset : exchange ? conversationView(exchange) : new Vector3(16,54,91);
+      let offset = overheadOffset;
+      if (perspective !== "top") {
+        offset = exchange ? conversationView(exchange) : new Vector3(16,54,91);
+        if (prop) offset = choosePropView(prop, offset, propObstacles);
+      }
       moveCamera(target,offset,framedZoom(width,height),canAnimate());
     }
   });
@@ -295,7 +307,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
 
   function projectLabels() {
     const projected = labels.map(label => ({label,model:projectModel(label)}));
-    const occupied = projected.map(({model}) => model).concat(toolbarBoxes);
+    const occupied = projected.map(({model}) => model).concat(toolbarBoxes, toyFootprints.map(projectModel));
     // 場地文字避開整條動線；行走時只更新對話提示，不需要每幀重排七個地名。
     for (const actor of characters.actors) {
       const box = projectModel(actor.footprint);
@@ -525,7 +537,10 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     if(side.z<0) side.negate();
     const offset=side.multiplyScalar(68).addScaledVector(forward,85).setY(91);
     const zoom=close ? framedZoom(17,17.5) : framedZoom(Math.max(24,span.x+4),Math.max(26,span.z*.82+6));
-    moveCamera(target,perspective==="top" ? overheadOffset : offset,zoom,true);
+    let viewOffset = offset;
+    if (perspective === "top") viewOffset = overheadOffset;
+    else if (close) viewOffset = choosePropView(actor.duty.station.group, offset, propObstacles, actor);
+    moveCamera(target,viewOffset,zoom,true);
   }
 
   function placeGuide(id,stationId) {

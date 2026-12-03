@@ -38,7 +38,7 @@ export function createCampusToys(size) {
     return root;
   }
 
-  const lantern=site("lantern",41.9,28.4), shades=[];
+  const lantern=site("lantern",42.4,26.2), shades=[];
   lantern.rotation.y=.18;
   for(const x of [-2.8,2.8]) {
     piece(lantern,round,teal,x,.22,0,.55,.4,.55);
@@ -74,7 +74,7 @@ export function createCampusToys(size) {
   }
   piece(wheel,orb,gold,0,0,.27,.27,.27,.16);
 
-  const fortune=site("fortune",84.7,24.5);
+  const fortune=site("fortune",87.2,20.5);
   piece(fortune,round,teal,0,.28,0,1.48,.54,1.48);
   piece(fortune,round,wood,0,1.05,0,.69,1.32,.69);
   piece(fortune,round,gold,0,1.71,0,1.48,.22,1.48);

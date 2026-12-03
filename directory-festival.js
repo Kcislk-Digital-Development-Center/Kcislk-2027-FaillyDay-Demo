@@ -147,12 +147,12 @@ export function createFestivalDecorations({ width, depth }) {
 
   makeGate();
   bunting(38.1, 43.7, .58, .94, 0);
-  bunting(61.7, 61.6, -.73, .91, 2);
+  bunting(64.1, 58.6, -.73, .91, 2);
   bunting(68.1, 88.6, -.42, .83, 4);
   stall(57.5, 59.2, -.71, red);
-  stall(60.3, 56.6, -.71, jade);
-  stall(51.3, 50.2, -.67, orange);
-  stall(50.5, 47, -.65, gold);
+  stall(61.3, 57.1, -.71, jade);
+  stall(52.3, 46.2, -.67, orange);
+  stall(50.1, 44.2, -.65, gold);
   lanternStand(31.8, 71.7, -.38, .65);
   lanternStand(90.1, 83.8, .57, 2.7);
   plumTree(13.5, 88.6, .17, 1.3);
