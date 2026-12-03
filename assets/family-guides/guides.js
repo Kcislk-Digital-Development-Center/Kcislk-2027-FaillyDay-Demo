@@ -156,8 +156,9 @@
           <span class="plaza-name">${name}</span><small>${role}</small>
         </button></div>`;
     }).join("");
-    return `<header class="plaza-heading"><h2 id="guide-title">${words("家庭日嚮導", "Family Day guides")}</h2>
-      <div><span>${words("點角色，展開對話", "Tap a guide to chat")}</span>
+    return `<header class="plaza-heading"><div class="plaza-heading-title"><h2 id="guide-title">${words("家庭日嚮導", "Family Day guides")}</h2>
+      <span>${words("點角色，展開對話", "Tap a guide to chat")}</span></div>
+      <div class="plaza-controls"><button class="plaza-replay" data-replay-step type="button" hidden>${icon("reset")}${words("重播招牌舞步","Replay signature step")}</button>
       <button class="plaza-motion" data-action="toggle-festival" type="button" aria-pressed="${playing}" aria-label="${words("首頁動畫與嚮導閒聊", "Home animation and guide chatter")}" title="${playing ? locale.t("暫停節慶動畫") : locale.t("播放節慶動畫")}">
       <span class="motion-play">${icon("play")}</span><span class="motion-pause">${icon("pause")}</span></button></div></header>
       <div class="guide-plaza" data-guide-plaza data-figures="still">

@@ -67,13 +67,15 @@
     const ink = speech.querySelector("[data-line-ink]"), rest = speech.querySelector("[data-line-rest]");
     const readButton = panel.querySelector("[data-rpg=read]"), voiceNote = panel.querySelector("[data-voice-note]");
     const announce = section.querySelector("[data-rpg-announce]");
+    const replayButton=section.querySelector("[data-replay-step]");
     const actors = new Map([...plaza.querySelectorAll(".plaza-actor")].map((button, index) => [button.dataset.guide, {
       button, index, spot: button.closest(".plaza-spot"), bubble: button.closest(".plaza-spot").querySelector("[data-aside]")
     }]));
     const lifetime = new AbortController(), events = { signal: lifetime.signal };
     const synth = window.speechSynthesis;
     const steps = window.FamilyDayGuideWalk;
-    const hasDance = typeof steps?.danceAt === "function";
+    const hasDance = typeof steps?.ensembleSrc === "function";
+    if (replayButton) replayButton.hidden=!hasDance;
     readButton.hidden = !synth || typeof window.SpeechSynthesisUtterance !== "function";
     let scene = null, requested = false, sceneChecked = false, inView = !window.IntersectionObserver;
     let episode = 0, beat = hasDance ? 2 : 0, idleTimer = 0;
@@ -81,9 +83,12 @@
     let voiceEnabled = false, utterance = null;
     const visible = () => inView && !document.hidden && !dialog.open;
     let danceStart=null, danceHeld=0, spriteFrame=0, paintedFrame=-1;
-    const sprites=[];
+    let replaying=false, loadedSprites=0;
+    const sprites=[], canAnimate=()=>motion.enabled || replaying;
+    const danceReady=()=>sceneChecked && (plaza.dataset.figures==="live" || loadedSprites===actors.size);
+    const danceDuration=()=>replaying ? steps.signatureSeconds : steps.favouriteSeconds;
     const danceMS=()=>danceHeld+(danceStart===null ? 0 : performance.now()-danceStart);
-    const sampleDance=()=>steps.danceAt(Math.min(danceMS()/1000,steps.favouriteSeconds-.001));
+    const sampleDance=()=>steps.danceAt(Math.min(danceMS()/1000,danceDuration()-.001));
 
     function updateDanceClock(cue,animate) {
       if (!cue.dance) { danceHeld=0; danceStart=null; }
@@ -106,31 +111,36 @@
       spriteFrame=requestAnimationFrame(drawSprites);
     }
     function syncSprites() {
-      const active=sceneChecked && plaza.hasAttribute("data-dancing") && plaza.dataset.figures!=="live";
-      if (!active) {
-        cancelAnimationFrame(spriteFrame); spriteFrame=0; paintedFrame=-1;
-        return;
-      }
-      if (!sprites.length) for (const [id,{button}] of actors) {
+      const wantSprites=sceneChecked && visible() && canAnimate() && currentCue().dance && plaza.dataset.figures!=="live";
+      if (wantSprites && !sprites.length) for (const [id,{button}] of actors) {
         const sprite=document.createElement("span"), image=new Image();
         sprite.className="plaza-dance-sprite";
         sprite.setAttribute("aria-hidden","true");
         sprite.style.backgroundSize=(steps.frames*100)+"% "+(steps.partnerRows*100)+"%";
         button.querySelector(".plaza-figure").append(sprite);
         sprites.push(sprite);
-        image.onload=()=>{
+        const settled=()=>{
           if (lifetime.signal.aborted) return;
-          sprite.style.backgroundImage='url("'+image.src+'")';
-          sprite.dataset.ready="";
+          if (image.naturalWidth) {
+            sprite.style.backgroundImage='url("'+image.src+'")';
+            sprite.dataset.ready="";
+          }
+          if (++loadedSprites===actors.size) sync();
         };
-        image.src="assets/family-guides/walk/"+id+"-ensemble.webp";
+        image.onload=settled;
+        image.onerror=settled;
+        image.src=steps.ensembleSrc(id);
+      }
+      if (!wantSprites || !plaza.hasAttribute("data-dancing")) {
+        cancelAnimationFrame(spriteFrame); spriteFrame=0; paintedFrame=-1;
+        return;
       }
       if (!spriteFrame) drawSprites();
     }
 
     function currentCue() {
       if (chat) return { speaker: chat.speaker, partner: chat.partner, speaking: delivering || Boolean(utterance), line: "" };
-      if (beat === 2 && motion.enabled) return { speaker:"", partner:"", speaking:false, line:"", dance:hasDance };
+      if (beat === 2 && canAnimate()) return { speaker:"", partner:"", speaking:false, line:"", dance:hasDance };
       const lineIndex=beat===2 ? 0 : beat;
       const pair = exchanges[episode], [speaker, zh, en] = pair[lineIndex];
       return { speaker, partner: pair[1-lineIndex][0], speaking: true, line: words(zh, en) };
@@ -149,8 +159,8 @@
         const text = leads && !chat ? cue.line : "";
         if (bubble.textContent !== text) bubble.textContent = text;
       }
-      const animate=visible() && motion.enabled;
-      updateDanceClock(cue,animate && sceneChecked);
+      const animate=visible() && canAnimate();
+      updateDanceClock(cue,animate && danceReady());
       scene?.setState(animate,cue);
       syncSprites();
     }
@@ -211,7 +221,7 @@
     function sync() {
       clearTimeout(idleTimer);
       if (lifetime.signal.aborted) return;
-      const onScreen = visible(), animate = onScreen && motion.enabled;
+      const onScreen = visible(), animate = onScreen && canAnimate();
       plaza.toggleAttribute("data-chat-open", dialog.open);
       plaza.toggleAttribute("data-animated", animate);
       if (!onScreen) stopReading();
@@ -219,7 +229,7 @@
       paintCast();
       if (onScreen && !requested) {
         requested = true;
-        import("./home-scene.js?v=4").then(({ createHomeScene }) => {
+        import("./home-scene.js?v=5").then(({ createHomeScene }) => {
           if (lifetime.signal.aborted) return;
           scene = createHomeScene(plaza,sampleDance);
         }).catch(() => { plaza.dataset.figures = "still"; }).finally(()=>{
@@ -228,10 +238,11 @@
           sync();
         });
       }
-      if (!chat && animate && (beat!==2 || !hasDance || sceneChecked)) {
-        const delay = beat===2 && hasDance ? Math.max(80,steps.favouriteSeconds*1000-danceMS()+35)
+      if (!chat && animate && (beat!==2 || !hasDance || danceReady())) {
+        const delay = beat===2 && hasDance ? Math.max(40,danceDuration()*1000-danceMS())
           : beat===2 ? 7400 : 5100+Math.random()*900;
         idleTimer = setTimeout(() => {
+          replaying=false;
           beat = (beat + 1) % 3;
           if (beat === 2) episode = (episode + 1) % exchanges.length;
           sync();
@@ -269,6 +280,7 @@
       const reply = phase === "reply", speaker = reply ? friend : source;
       const speakerName = local(cast[speaker].name);
       const line = reply ? local(branch.line) : guides.lineFor(source, topic, getContext());
+      replaying=false;
       stopReading();
       clearTimeout(talkTimer);
       chat = { source, topic, phase, speaker, partner: reply ? source : friend, line };
@@ -334,6 +346,16 @@
     section.addEventListener("click", event => {
       const button = event.target.closest("button");
       if (!button || dialog.open) return;
+      if (button===replayButton && hasDance) {
+        if (chat) leave(null);
+        beat=2;
+        replaying=true;
+        danceHeld=0;
+        danceStart=null;
+        if (!inView) plaza.scrollIntoView({block:"nearest",behavior:"instant"});
+        sync();
+        return;
+      }
       if (button.dataset.action === "guide-home") {
         const id = button.dataset.guide;
         if (chat?.speaker === id) leave(button);
@@ -367,11 +389,19 @@
       items[(index + step + items.length) % items.length].focus();
     }, events);
 
-    const viewport = window.IntersectionObserver && new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; sync(); });
-    viewport?.observe(section);
+    // 至少四分之一的舞台入鏡才開舞，避免訪客還在讀首頁時錯過第一輪。
+    const viewport = window.IntersectionObserver && new IntersectionObserver(([entry]) => {
+      inView=entry.isIntersecting && entry.intersectionRatio>=.25;
+      if (!entry.isIntersecting && !chat && !replaying) {
+        beat=hasDance ? 2 : 0;
+        danceStart=null; danceHeld=0;
+      }
+      sync();
+    },{threshold:[0,.25]});
+    viewport?.observe(plaza);
     const modal = new MutationObserver(sync);
     modal.observe(dialog, { attributes: true, attributeFilter: ["open"] });
-    const graphics = new MutationObserver(syncSprites);
+    const graphics = new MutationObserver(sync);
     graphics.observe(plaza,{attributes:true,attributeFilter:["data-figures"]});
     document.addEventListener("visibilitychange", sync, events);
     window.addEventListener("pagehide", event => {
@@ -379,7 +409,7 @@
       if (event.persisted && chat) leave(null);
       else stopReading();
     }, events);
-    motion.subscribe(sync, events);
+    motion.subscribe(()=>{ replaying=false; sync(); }, events);
     sync();
     return {
       destroy() {

@@ -1,9 +1,18 @@
-.plaza-heading, .plaza-heading > div {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+.plaza-heading, .plaza-heading-title, .plaza-controls {
+  display: flex; align-items: center; gap: 12px;
 }
-.plaza-heading { margin-bottom: 10px; }
+.plaza-heading { justify-content: space-between; margin-bottom: 10px; }
 .plaza-heading h2 { margin: 0; color: var(--primary-hover); font: 850 clamp(1.4rem,2vw,2rem)/1.2 var(--display-font); }
-.plaza-heading > div { color: var(--muted); font-size: .85rem; }
+.plaza-heading-title span { color: var(--muted); font-size: .85rem; }
+.plaza-controls { flex: none; gap: 6px; }
+.plaza-replay {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 5px 12px;
+  border: 1px solid var(--primary); border-radius: 24px; color: var(--primary-hover); background: var(--surface);
+  font: 750 .85rem/1.15 var(--sans); white-space: nowrap;
+}
+.plaza-replay[hidden] { display: none; }
+.plaza-replay:is(:hover,:focus-visible) { background: var(--blue-soft); }
+.plaza-replay svg { width: 16px; height: 16px; }
 .plaza-motion {
   display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
   border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--primary);
@@ -81,7 +90,7 @@
 .guide-plaza[data-figures="live"] .plaza-canvas { opacity: 1; }
 .guide-plaza[data-figures="live"] .plaza-figure img { opacity: 0; }
 .plaza-dance-sprite { display: none; position: absolute; width: 126%; height: 126%; left: -13%; bottom: -1.5%; background-repeat: no-repeat; pointer-events: none; }
-.plaza-spot:nth-child(even) .plaza-dance-sprite { transform: scaleX(-1); }
+.guide-plaza:not([data-dance-step="heel-pump"]) .plaza-spot:nth-child(even) .plaza-dance-sprite { transform: scaleX(-1); }
 .guide-plaza[data-dancing][data-figures="still"] .plaza-dance-sprite[data-ready] { display: block; }
 .guide-plaza[data-dancing][data-figures="still"] .plaza-figure:has(.plaza-dance-sprite[data-ready]) img { opacity: 0; }
 .plaza-bubble {
@@ -103,7 +112,10 @@
 }
 @media (max-width: 620px) {
   .guide-plaza { --talk-room: 49px; --figure-size: clamp(100px,29.5vw,145px); }
-  .plaza-heading > div { gap: 5px; font-size: .75rem; }
+  .plaza-heading { gap: 6px; }
+  .plaza-heading-title { align-items: flex-start; flex-direction: column; gap: 2px; }
+  .plaza-heading-title span { font-size: .75rem; }
+  .plaza-replay { padding-inline: 9px; font-size: .78rem; }
   .plaza-cast { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px 8px; padding: 12px 12px 17px; }
   .plaza-name { font-size: 1rem; }
   .plaza-actor small { font-size: .74rem; }
@@ -115,16 +127,9 @@
   .plaza-bubble { max-width: calc(100% + 4px); padding: 6px 9px; font-size: .80rem; }
   html[lang="en"] .guide-plaza { --talk-room: 61px; }
 }
-@media (max-width: 420px) {
-  html[lang="en"] .plaza-heading { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
-  html[lang="en"] .plaza-heading > div { display: contents; }
-  html[lang="en"] .plaza-heading > div > span { max-width: none; grid-column: 1; }
-  html[lang="en"] .plaza-motion { grid-column: 2; grid-row: 1 / 3; }
-}
 @media (max-width: 370px) {
-  .plaza-heading { gap: 5px; }
   .plaza-heading h2 { font-size: 1.20rem; }
-  .plaza-heading > div > span { max-width: 13ch; line-height: 1.2; }
+  .plaza-controls { gap: 3px; }
 }
 
 /* 氣泡與公仔共用四欄站位。台詞佔用場景內的空間，換行時可把角色往下推。 */

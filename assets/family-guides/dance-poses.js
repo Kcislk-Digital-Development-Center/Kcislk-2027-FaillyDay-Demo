@@ -1,4 +1,4 @@
-import { Group, Vector3 } from "three";
+import { Group, LatheGeometry, SplineCurve, Vector2, Vector3 } from "three";
 
 const tau=2*Math.PI, up=new Vector3(0,1,0), direction=new Vector3();
 
@@ -21,10 +21,12 @@ export function makeArms(model,body,id,mascot) {
   return [-1,1].map(side=>{
     const upper=model.oval(body,sleeve,0,0,0,1,1,1);
     const lower=model.oval(body,sleeve,0,0,0,1,1,1);
-    const hand=model.oval(body,palm,0,0,0,mascot ? .29 : .21,mascot ? .23 : .20,.19);
+    const hand=group(body);
+    model.oval(hand,palm,0,0,0,mascot ? .29 : .21,mascot ? .23 : .20,.19);
+    const thumb=model.oval(hand,palm,side*.10,.07,.13,.095,.12,.085);
     const shoulder=new Vector3(side*(mascot ? 1.36 : .72),mascot ? 1.87 : 2.01,.12);
     const elbow=new Vector3();
-    return (target,bentElbow)=>{
+    return (target,bentElbow,closedFist=false)=>{
       if (bentElbow) elbow.copy(bentElbow);
       else {
         elbow.copy(shoulder).lerp(target,.49);
@@ -35,6 +37,8 @@ export function makeArms(model,body,id,mascot) {
       link(upper,shoulder,elbow,mascot ? .20 : .235);
       link(lower,elbow,target,mascot ? .17 : .20);
       hand.position.copy(target);
+      hand.scale.setScalar(closedFist ? 1.20 : 1);
+      thumb.visible=closedFist;
     };
   });
 }
@@ -48,37 +52,78 @@ function makeDanceLegs(model,body,id,mascot) {
   const setFeet=[-1,1].map(sign=>{
     const hip=new Vector3(sign*spacing,1.17,0);
     const knee=new Vector3(), heel=new Vector3();
-    const upper=mascot ? null : model.oval(legs,jacket,0,0,0,1,1,1);
-    const lower=mascot ? null : model.oval(legs,elementary ? model.skin : jacket,0,0,0,1,1,1);
     const color=mascot ? (id==="green" ? 0x729661 : 0x5da9b1) : shoeColor;
+    const upper=model.oval(legs,mascot ? color : jacket,0,0,0,1,1,1);
+    const lower=model.oval(legs,mascot ? color : elementary ? model.skin : jacket,0,0,0,1,1,1);
     const sole=model.oval(legs,color,0,0,0,mascot ? .42 : .26,.16,.34);
-    return ([offset,height,forward],direction)=>{
-      const out=direction*offset;
-      heel.set(sign*spacing+out*(mascot ? 1.6 : 1),.16+height,.16+forward);
-      if (upper) {
+    return (foot,direction,profile,bodyHeight)=>{
+      if (profile) {
+        // 側看時膝蓋、腳跟和鞋尖各有軌跡，勾腿那一拍的小腿才能接近水平。
+        const [kneeHeight,kneeReach,ankleHeight,ankleReach,pitch]=profile;
+        hip.y=mascot ? .56 : 1.17;
+        knee.set(sign*spacing,kneeHeight-bodyHeight,kneeReach);
+        heel.set(sign*spacing,ankleHeight-bodyHeight,ankleReach);
+        sole.rotation.set(pitch,0,0);
+        sole.scale.z=mascot ? .43 : .40;
+      } else {
+        const [offset,height,forward]=foot, out=direction*offset;
+        hip.y=1.17;
+        heel.set(sign*spacing+out*(mascot ? 1.6 : 1),.16+height,.16+forward);
         knee.copy(hip).lerp(heel,.50);
         knee.z+=.11+height*.78;
         knee.x+=sign*(.06+.12*height);
-        link(upper,hip,knee,elementary ? .15 : .23);
-        link(lower,knee,heel,elementary ? .13 : .18);
+        sole.rotation.set(-.28*height,sign*.12,-out*.24);
+        sole.scale.z=.34;
+      }
+      upper.visible=lower.visible=!mascot || Boolean(profile);
+      if (upper.visible) {
+        link(upper,hip,knee,elementary ? .15 : mascot ? .17 : .23);
+        link(lower,knee,heel,elementary ? .13 : mascot ? .145 : .18);
       }
       sole.position.copy(heel);
-      sole.rotation.set(-.28*height,sign*.12,-out*.24);
+      if (profile) {
+        sole.position.z+=.11*Math.cos(sole.rotation.x);
+        sole.position.y-=.11*Math.sin(sole.rotation.x);
+      }
     };
   });
-  return (feet,mirror)=>setFeet.forEach((move,i)=>move(feet[mirror ? 1-i : i],mirror ? -1 : 1));
+  return (pose,mirror,bodyHeight)=>setFeet.forEach((move,i)=>{
+    const side=mirror ? 1-i : i;
+    move(pose.feet?.[side],mirror ? -1 : 1,pose.profileLegs?.[side],bodyHeight);
+  });
+}
+
+// 原舞每格 80 毫秒。手肘、拳頭記錄高度與前伸量；兩腿分別記錄膝、踝和腳掌俯角。
+// 靠鏡頭的同一腳伸跟、收腳、勾到身後，另一腳始終承重。
+const profileFrames=[
+  {lift:.29, fist:[3.63,.99], elbow:[2.19,.53], lead:[1.34,1.10,.76,-.36,.98], support:[.82,.30,.28,-.04,.44]},
+  {lift:.16, fist:[3.53,1.01],elbow:[2.10,.54], lead:[.87,.85,.22,.47,-.12],  support:[.72,.24,.21,-.24,.20]},
+  {lift:0,   fist:[2.80,1.98],elbow:[2.02,.43], lead:[.69,.82,.18,1.52,-.26], support:[.63,.10,.17,-.46,.04]},
+  {lift:.07, fist:[2.84,1.93],elbow:[2.03,.45], lead:[.91,1.02,.21,.82,-.15], support:[.67,.12,.19,-.38,.10]},
+  {lift:.22, fist:[3.27,1.39],elbow:[2.16,.54], lead:[1.29,1.18,.65,.15,.67], support:[.83,.19,.22,-.26,.23]},
+  {lift:.41, fist:[3.95,.74], elbow:[2.38,.54], lead:[1.52,1.07,1.10,-.48,1.34], support:[.96,.25,.30,-.15,.45]}
+];
+
+function profileShuffle(phase) {
+  const sample=phase*profileFrames.length;
+  const index=Math.floor(sample);
+  const from=profileFrames[index%profileFrames.length], to=profileFrames[(index+1)%profileFrames.length];
+  const fraction=sample-index, ease=fraction*fraction*(3-2*fraction);
+  const blend=(a,b)=>a+(b-a)*ease;
+  const joint=key=>from[key].map((value,i)=>blend(value,to[key][i]));
+  const [height,reach]=joint("fist"), [elbowHeight,elbowReach]=joint("elbow");
+  return {
+    turn:-Math.PI/2, lean:0, rise:blend(from.lift,to.lift), shift:0, stretch:1, gazeX:0,
+    hands:[[-.85,height-.14,reach-.22],[1.02,height,reach]],
+    elbows:[[-.90,elbowHeight-.09,elbowReach-.09],[1.01,elbowHeight,elbowReach]],
+    profileLegs:[joint("support"),joint("lead")]
+  };
 }
 
 export function favouritePose(action,phase) {
+  if (action==="heel-pump") return profileShuffle(phase);
   const a=tau*phase, swing=Math.sin(a), weight=Math.cos(a), bounce=Math.abs(swing);
   const step=[-1,1].map(sign=>Math.max(0,sign*weight));
-  if (action==="heel-pump") {
-    // de598e：身體轉側，手從臉旁往前推，後腳收起再換腳。
-    const push=(1-weight)/2;
-    return {turn:-.70+.15*swing,lean:.12+.09*swing,rise:.20*bounce,shift:.19*swing,stretch:1, gazeX:-.65,
-      hands:[[-1.11-.76*push,2.97-.57*push,.95],[.76-.48*push,2.62+.19*weight,1.0]],
-      feet:step.map((lift,i)=>[(i===0 ? 1 : -1)*(.27*lift-.14),.65*lift,.56-.98*lift])};
-  }
   if (action==="wide-bounce") {
     // a2fc35：寬站姿、雙肘彎曲，腳掌貼地而肩膀和膝蓋左右彈動。
     const dip=(1-Math.cos(2*a))/2;
@@ -103,35 +148,82 @@ export function favouritePose(action,phase) {
   return null;
 }
 
+// 海報上的吉祥物面向正前方。正側身時補出綠色公仔的圓背，把可見的眼睛與笑容轉到近側臉頰。
+function mascotProfile(model,body,layer,id) {
+  const green=id==="green", front=body.getObjectByName("mascot-shell");
+  const near=body.getObjectByName("mascot-near-eye"), far=body.getObjectByName("mascot-far-eye");
+  const eyeRest=near.position.clone(), mouth=body.getObjectByName("guide-mouth");
+  let rounded;
+  if (green) {
+    const outline=[[0,.12],[.64,.21],[1.02,.38],[1.18,.62],[1.21,.95],[1.32,1.20],
+      [1.45,1.47],[1.46,1.73],[1.37,2.03],[1.40,2.36],[1.34,2.65],[1.20,2.87],
+      [1.12,3.10],[.91,3.29],[.65,3.51],[.34,3.61],[0,3.65]];
+    const curve=new SplineCurve(outline.map(([r,y])=>new Vector2(r,y)));
+    const shell=new LatheGeometry(curve.getPoints(42),28);
+    const vertices=shell.getAttribute("position");
+    for (let i=0;i<vertices.count;i++) {
+      const x=vertices.getX(i), y=vertices.getY(i), z=vertices.getZ(i);
+      const angle=Math.atan2(x,z), fade=Math.sin(Math.PI*(y-.12)/(3.65-.12));
+      vertices.setY(i,y+.14*fade*Math.sin(2*angle+1.3*y));
+      vertices.setZ(i,z*(1+.06*fade*Math.cos(3*angle-1.5*y))+.08*fade*Math.sin(2.2*y));
+    }
+    shell.computeVertexNormals();
+    rounded=model.solid(layer,shell,0x81a674,0,0,-.20,1,1,.79);
+    rounded.visible=false;
+  }
+  let shown=false;
+  return active=>{
+    if (shown===active) return;
+    shown=active;
+    if (rounded) { rounded.visible=active; front.visible=!active; }
+    far.visible=!active;
+    near.position.copy(eyeRest);
+    if (active) near.position.set(green ? .86 : .81,eyeRest.y,green ? .71 : .79);
+    near.rotation.y=active ? .96 : 0;
+    mouth.rotation.y=active ? .82 : 0;
+    mouth.position.x=active ? (green ? .80 : .82) : 0;
+    mouth.position.z=active ? (green ? .23 : .10) : 0;
+    mouth.scale.x=active ? .72 : 1;
+  };
+}
+
 // 首頁即時公仔與底部圖集共用相同的手位、換腳與衣著。收起舞姿後恢復公仔原本的四肢。
 export function createFavouriteDance(model,body,rig,id) {
   const mascot=!rig, layer=group(body);
   layer.visible=false;
   const arms=makeArms(model,layer,id,mascot), placeFeet=makeDanceLegs(model,layer,id,mascot);
+  const setMascotProfile=mascot ? mascotProfile(model,body,layer,id) : null;
   const hands=[new Vector3(),new Vector3()], elbows=[new Vector3(),new Vector3()];
-  function target(vector,coords,mirror) {
+  function target(vector,coords,mirror,profile) {
     const [x,y,z]=coords;
-    return vector.set(x*(mirror ? -1 : 1)*(mascot ? 1.24 : 1),mascot ? y*.88+.15 : y,mascot ? z+.30 : z);
+    const width=mascot ? (profile ? 1.70 : 1.24) : 1;
+    return vector.set(x*(mirror ? -1 : 1)*width,mascot ? y*.88+.15 : y,mascot ? z+.30 : z);
   }
   function setActive(active) {
     if (layer.visible===active) return;
     layer.visible=active;
     if (rig) for (const limb of [rig.rightArm,rig.leftArm,...rig.legs]) limb.visible=!active;
     if (!active) {
+      setMascotProfile?.(false);
       body.scale.set(1,1,1);
       if (rig?.skirt) rig.skirt.rotation.z=0;
     }
   }
   function apply(pose,mirror=false) {
     const sign=mirror ? -1 : 1;
-    body.position.set(sign*pose.shift,pose.rise,0);
+    const profile=Boolean(pose.profileLegs);
+    const height=pose.rise+(profile ? (mascot ? .78 : .32) : 0);
+    body.position.set(sign*pose.shift,height,0);
     body.rotation.set(0,sign*pose.turn,sign*pose.lean,"YXZ");
     body.scale.set(1/Math.sqrt(pose.stretch),pose.stretch,1);
+    setMascotProfile?.(profile);
     arms.forEach((move,i)=>{
       const side=mirror ? 1-i : i;
-      move(target(hands[i],pose.hands[side],mirror),pose.elbows && target(elbows[i],pose.elbows[side],mirror));
+      const hand=target(hands[i],pose.hands[side],mirror,profile);
+      const elbow=pose.elbows && target(elbows[i],pose.elbows[side],mirror,profile);
+      move(hand,elbow,profile);
     });
-    placeFeet(pose.feet,mirror);
+    placeFeet(pose,mirror,height);
     if (rig?.skirt) rig.skirt.rotation.z=sign*pose.lean*.36;
   }
   return {setActive,apply};

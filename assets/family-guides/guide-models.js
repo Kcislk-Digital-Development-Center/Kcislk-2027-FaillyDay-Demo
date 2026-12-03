@@ -56,16 +56,20 @@ export function createGuideModels() {
 
   function mascot(parent, green, trackEye) {
     if (green) {
-      plate(parent, 0x81a674, [[-1.65,.22],[-2.04,.78],[-1.68,1.35],[-2,2],[-1.97,2.64],[-1.38,3.04],[-1.02,3.49],[-.38,3.31],[.26,3.7],[.83,3.26],[1.47,3.23],[1.67,2.65],[2.04,2.26],[1.78,1.61],[1.94,.91],[1.56,.52],[1.25,.08],[.61,.21],[.12,-.02],[-.52,.25],[-1.1,.08]], .78, 0, .19, -.4);
+      plate(parent, 0x81a674, [[-1.65,.22],[-2.04,.78],[-1.68,1.35],[-2,2],[-1.97,2.64],[-1.38,3.04],[-1.02,3.49],[-.38,3.31],[.26,3.7],[.83,3.26],[1.47,3.23],[1.67,2.65],[2.04,2.26],[1.78,1.61],[1.94,.91],[1.56,.52],[1.25,.08],[.61,.21],[.12,-.02],[-.52,.25],[-1.1,.08]], .78, 0, .19, -.4).name="mascot-shell";
     } else {
       oval(parent, 0x76c8ca, 0, 1.72, 0, 2.08, 1.66, .9);
     }
     const face = green ? .5 : .86;
     for (const [x,y] of [[-.65,2.76],[.12,3.02]]) {
-      oval(parent, cream, x, y, face, .42, .44, .24);
-      const pupil = oval(parent, green ? ink : 0x4f9099, x-.04, y-.04, face+.22, .19, .19, .07);
+      const eye=new Group();
+      eye.name=x>0 ? "mascot-near-eye" : "mascot-far-eye";
+      eye.position.set(x,y,face);
+      parent.add(eye);
+      oval(eye, cream, 0,0,0, .42, .44, .24);
+      const pupil = oval(eye, green ? ink : 0x4f9099, -.04,-.04,.22, .19, .19, .07);
       trackEye?.(pupil, .18, .17, (px, py) =>
-        face + .222 * Math.sqrt(1 - ((px - x) / .42) ** 2 - ((py - y) / .44) ** 2));
+        .222 * Math.sqrt(1 - (px/.42)**2 - (py/.44)**2));
     }
     const lips = mouthAt(parent, green ? 2.23 : 2.08);
     if (green) {

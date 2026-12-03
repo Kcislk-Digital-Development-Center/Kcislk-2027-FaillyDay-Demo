@@ -9,23 +9,29 @@
   ];
   const ids = ["green", "elementary", "secondary", "aqua"];
   const favouriteSteps = ["heel-pump", "wide-bounce", "v-hop", "cross-knee"];
+  const signatureStep=favouriteSteps[0];
   const partnerClips = [
     ...["step-clap","kick-step","duet","pass"].map(name=>({name,frames:48})),
-    ...favouriteSteps.map(name=>({name,frames:16}))
+    ...favouriteSteps.map(name=>({name,frames:name===signatureStep ? 12 : frames}))
   ];
   let partnerRows=0;
   for (const clip of partnerClips) {
     clip.row=partnerRows;
-    partnerRows+=clip.frames/frames;
+    partnerRows+=Math.ceil(clip.frames/frames);
   }
   const partnerByName=new Map(partnerClips.map(clip=>[clip.name,clip]));
   const bar = 3.84; // 八拍共用同一個時鐘，換位後仍能踩在同一拍。
-  const phraseSeconds=bar/2, favouriteSeconds=favouriteSteps.length*phraseSeconds;
+  const phraseSeconds=bar/2, signatureCycle=.48, signatureSeconds=8*signatureCycle;
+  const favouriteSeconds=signatureSeconds+(favouriteSteps.length-1)*phraseSeconds;
+  const ensembleSrc=id=>"assets/family-guides/walk/"+id+"-ensemble.webp?v=2";
   function danceAt(seconds) {
-    const phrase=Math.floor(seconds/phraseSeconds)%favouriteSteps.length;
+    const time=Math.max(0,seconds)%favouriteSeconds;
+    const inProfile=time<signatureSeconds;
+    const afterOpening=Math.max(0,time-signatureSeconds);
+    const phrase=inProfile ? 0 : Math.min(favouriteSteps.length-1,1+Math.floor(afterOpening/phraseSeconds));
     const name=favouriteSteps[phrase], clip=partnerByName.get(name);
-    const phase=((seconds%phraseSeconds)*(name==="cross-knee" ? 2 : 3)/phraseSeconds)%1;
-    return {name,phase,frame:Math.floor(phase*clip.frames),row:clip.row};
+    const phase=inProfile ? (time/signatureCycle)%1 : (afterOpening%phraseSeconds*(name==="cross-knee" ? 2 : 3)/phraseSeconds)%1;
+    return {name,phase,inProfile,frame:Math.floor(phase*clip.frames),row:clip.row};
   }
   const passSeconds = 3.0;
   const sceneLengths={medley:favouriteSeconds+bar,duet:bar*2,pass:passSeconds*2};
@@ -85,13 +91,15 @@
         track.append(node);
         const actor={ node,sprite,portrait,atlas:{}, frameKey:"", mascot:id==="green" || id==="aqua" };
         actors.push(actor);
-        for (const [kind,suffix] of [["solo",""],["partner","-ensemble"]]) {
+        for (const kind of ["solo","partner"]) {
           const img=new Image();
           img.onload=()=>{
             actor.atlas[kind]=img.src;
+            if (kind==="partner") actor.partnerSettled=true;
             if (!root.hidden && actor.activity) draw();
           };
-          img.src="assets/family-guides/walk/"+id+suffix+".webp";
+          img.onerror=()=>{ if (kind==="partner") actor.partnerSettled=true; };
+          img.src=kind==="partner" ? ensembleSrc(id) : "assets/family-guides/walk/"+id+".webp";
         }
       }
     }
@@ -116,6 +124,12 @@
       const available=clip=>clip!==previous && !used.has(clip);
       if (!stillBag.some(available)) stillBag.push(...shuffle(["dance","exercise","read","flowers","sing"]));
       return stillBag.splice(stillBag.findIndex(available),1)[0];
+    }
+
+    function face(actor,mirrored) {
+      if (actor.mirrored===mirrored) return;
+      actor.mirrored=mirrored;
+      actor.sprite.style.transform=mirrored ? "scaleX(-1)" : "";
     }
 
     function nextBeat() {
@@ -145,8 +159,7 @@
         actor.delay=Math.random()*.26;
         actor.phase=Math.random();
         actor.rate=.92+Math.random()*.16;
-        actor.mirrored=dancing ? actor.slot%2===1 : actor.role===1 || move!==-1 && actor.mark<actor.from;
-        actor.sprite.style.transform=actor.mirrored ? "scaleX(-1)" : "";
+        face(actor,!dancing && (actor.role===1 || move!==-1 && actor.mark<actor.from));
         actor.node.dataset.activity=actor.activity;
         actor.node.style.zIndex=actor.back ? "0" : move===0 ? "2" : "1";
       }
@@ -229,6 +242,7 @@
       const dance=routine==="medley" ? step?.name || danceEnding : null;
       if (dance===danceEnding) seenFavouriteSet=true;
       for (const actor of actors) {
+        if (dance) face(actor,!step?.inProfile && actor.slot%2===1);
         if (dance && actor.activity!==dance) {
           actor.activity=dance;
           actor.node.dataset.activity=dance;
@@ -252,6 +266,9 @@
       if (!last || now-last>=1000/30-1) {
         const delta=last ? Math.min((now-last)/1000,.15) : 0;
         last=now; clock+=delta; arrival+=delta; beatTime+=delta;
+        if (routine==="medley" && !seenFavouriteSet && arrival<6 && actors.some(actor=>!actor.partnerSettled)) {
+          beatTime=Math.min(beatTime,.64);
+        }
         if (beatTime>=beatLength) nextBeat();
         draw();
       }
@@ -339,5 +356,5 @@
     };
   }
 
-  window.FamilyDayGuideWalk={ create,clips,frames,partnerClips,partnerRows,passGrip,danceAt,favouriteSeconds };
+  window.FamilyDayGuideWalk={ create,clips,frames,partnerClips,partnerRows,passGrip,danceAt,favouriteSeconds,signatureSeconds,ensembleSrc };
 })();

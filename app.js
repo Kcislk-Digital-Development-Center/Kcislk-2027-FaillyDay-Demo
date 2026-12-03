@@ -11,12 +11,12 @@
   const { zones: directory, mapRegions: sourceRegions } = window.FamilyDayDirectory;
   const guideWalkRoot = document.getElementById("guide-walk");
   const oldFooter = document.querySelector(".site-footer");
-  const hasGuideLayout = guideWalkRoot && window.FamilyDayGuideWalk?.danceAt && !oldFooter;
+  const hasGuideLayout = guideWalkRoot && window.FamilyDayGuideWalk?.signatureSeconds && !oldFooter;
   // 分享網址可能暫存舊 HTML。保留語言與所在頁面，最多重新載入一次。
   if (!hasGuideLayout || !sourceRegions[0]?.[4]?.narrowLabel) {
     const url = new URL(location.href);
-    if (url.searchParams.get("layout") !== "guide-ensemble-1") {
-      url.searchParams.set("layout", "guide-ensemble-1");
+    if (url.searchParams.get("layout") !== "classic-step-2") {
+      url.searchParams.set("layout", "classic-step-2");
       location.replace(url.href);
       return;
     }
