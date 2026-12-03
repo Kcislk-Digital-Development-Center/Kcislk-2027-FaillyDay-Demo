@@ -656,7 +656,9 @@
   }
 
   function renderDirectoryMap(state, nextStop) {
-    const regions = mapRegions.map(([zoneId, polygon, label]) => ({ zone: directoryById.get(zoneId), polygon, label }));
+    const regions = mapRegions.map(([zoneId, polygon, label, , plan]) => ({
+      zone: directoryById.get(zoneId), polygon: plan.area ?? polygon, label, plan
+    }));
     const now = scheduleNow();
     return `<section class="directory-map" id="directory-map" tabindex="-1" aria-label="${t("家庭日場域圖")}">
       <div class="directory-map-canvas">
@@ -692,12 +694,16 @@
                   </div>
                 </div>
                 <div class="directory-map-layer" data-map-layer="flat" hidden>
-                  <img src="assets/directory/venue-map.webp" alt="${t("康橋林口校區家庭日的原始空拍場域圖")}" width="1274" height="932">
-                  <span class="directory-map-club-label" aria-hidden="true">④ ${display(directoryById.get("club").title)}</span>
-                  <div class="directory-map-hotspots">
-                    ${regions.map(({ zone, polygon }, index) => `<button class="directory-map-area" type="button"
-                      data-map-area="${zone.id}" style="--map-area: polygon(${polygon})"
-                      aria-label="${t`地圖區域 ${index + 1} ${display(zone.title)}`}"></button>`).join("")}
+                  <img src="assets/directory/family-day-site-plan.webp" alt="${t("林口康橋家庭日七大活動場域手繪平面圖")}" width="1466" height="1073" loading="lazy" decoding="async">
+                  <div class="directory-map-hotspots" aria-hidden="true">
+                    ${regions.map(({ zone, polygon }) => `<span class="directory-map-area"
+                      data-map-area="${zone.id}" style="--map-area: polygon(${polygon})"></span>`).join("")}
+                  </div>
+                  <div class="directory-map-annotations">
+                    ${regions.map(({ zone, plan }, index) => `<button class="directory-flat-label" type="button" data-map-area="${zone.id}"
+                      style="--plan-x:${plan.label[0]}%;--plan-y:${plan.label[1]}%;--narrow-x:${plan.narrowLabel[0]}%;--narrow-y:${plan.narrowLabel[1]}%"
+                      aria-label="${t`地圖區域 ${index + 1} ${display(zone.title)}`}">
+                      <b aria-hidden="true">${index+1}</b><span>${display(zone.title)}</span></button>`).join("")}
                   </div>
                 </div>
               </div>

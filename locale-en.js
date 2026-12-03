@@ -183,7 +183,7 @@ window.FamilyDayEnglish = Object.freeze({
   "平面圖": "Site plan",
   "家庭日校園地圖": "Family Day campus map",
   "依林口康橋原場域圖製作的立體校園示意圖": "Illustrated 3D map of the KCIS Linkou campus",
-  "康橋林口校區家庭日的原始空拍場域圖": "Original aerial site plan for KCIS Linkou Family Day",
+  "林口康橋家庭日七大活動場域手繪平面圖": "Illustrated site plan of the seven KCIS Linkou Family Day venues",
   "地圖區域 {0} {1}": "Map area {0}: {1}",
   "3D 校園模型。方向鍵平移，按住 Shift 加方向鍵旋轉。": "3D campus model. Use arrow keys to pan or Shift and arrow keys to rotate.",
   "俯視校園地圖。方向鍵平移。": "Top-down campus map. Use arrow keys to pan.",

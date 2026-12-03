@@ -32,13 +32,13 @@
     const maxZoom = 2.8;
     const focusZoom = 1.78;
     const widthToHeight = 1274 / 932;
-    const centers = new Map(regions.map(([id, polygon, label, guide]) => {
+    const centers = new Map(regions.map(([id, polygon, label, guide, plan]) => {
       const points = polygon.split(",").map(pair => pair.trim().split(/\s+/).map(value => parseFloat(value) / 100));
       const [x, y] = points.reduce((sum, point) => [
         sum[0] + point[0] / points.length, sum[1] + point[1] / points.length
       ], [0, 0]);
       const outline = guide ? guide.map(([u, v]) => [u / 100, v / 100]) : points;
-      return [id, { x, y, outline, labelX: label[0] / 100, labelY: label[1] / 100 }];
+      return [id, { x, y, outline, labelX: label[0] / 100, labelY: label[1] / 100, plan }];
     }));
     const camera = { x: .5, y: .5, zoom: minZoom };
     const pointers = new Map();
@@ -114,6 +114,7 @@
     function resize() {
       width = imageFrameWidth();
       height = width / widthToHeight;
+      section.classList.toggle("map-plan-compact", width <= 396);
       section.style.setProperty("--map-width", width + "px");
       section.style.setProperty("--map-height", height + "px");
       for (const [id, leader] of leaders) {
@@ -210,6 +211,11 @@
       const labelWeight = section.dataset.mapMode === "depth" ? .42 : 0;
       camera.x = center ? center.x + (center.labelX - center.x) * labelWeight : .5;
       camera.y = center ? center.y + (center.labelY - center.y) * labelWeight : .5;
+      if (center && section.dataset.mapMode === "flat") {
+        const label = section.classList.contains("map-plan-compact") ? center.plan.narrowLabel : center.plan.label;
+        camera.x = label[0] / 100;
+        camera.y = label[1] / 100;
+      }
       camera.zoom = center ? focusZoom : minZoom;
       renderCamera();
     }
