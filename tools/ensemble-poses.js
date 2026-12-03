@@ -1,5 +1,5 @@
 import { Group, Vector3 } from "three";
-import { createFavouriteDance, favouritePose, makeArms } from "../assets/family-guides/dance-poses.js?v=5";
+import { createFavouriteDance, favouritePose, makeArms } from "../assets/family-guides/dance-poses.js?v=6";
 
 const tau = 2*Math.PI;
 const clamp = n => Math.max(0,Math.min(1,n));

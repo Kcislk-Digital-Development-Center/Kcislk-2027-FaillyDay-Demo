@@ -28,7 +28,8 @@
   const songClips = [
     { name:"catch-catch", title:"Catch Catch", seconds:13.061224, frames:168, row:0, audio:"catch-catch-chorus.mp3" },
     { name:"sorry-sorry", title:"Sorry Sorry", seconds:19.043265, frames:240, row:0, audio:"sorry-sorry.mp3" },
-    { name:"gong-xi", title:"恭喜恭喜", englishTitle:"Gong Xi Gong Xi", seconds:20.088163, frames:240, row:0, audio:"gong-xi.mp3" }
+    { name:"gong-xi", title:"恭喜恭喜", englishTitle:"Gong Xi Gong Xi", seconds:20.088163, frames:240, row:0, audio:"gong-xi.mp3" },
+    { name:"bye-bye-bye", title:"Bye Bye Bye", seconds:34.037551, frames:400, row:0, audio:"bye-bye-bye.mp3" }
   ];
   const chorus=songClips[0];
   const chorusRows=Math.ceil(chorus.frames/frames);

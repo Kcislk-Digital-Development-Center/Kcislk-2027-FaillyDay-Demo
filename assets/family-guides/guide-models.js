@@ -156,8 +156,15 @@ export function createGuideModels() {
     oval(leftArm,jacket,.87,1.78,.06,.31,.46,.28).rotation.z=.32;
     oval(leftArm,jacket,1.03,1.67,.33,.22,.22,.33).rotation.x=-.22;
     const keepsake = principalKeepsake(leftArm, elementary);
-    addPrincipalFace(parent, elementary, trackEye, { oval, stroke, mouthAt, skin, ink, cream });
-    addPrincipalHair(parent,elementary);
+    // 繞領口點頭，讓臉、髮型與眼鏡一起動，腳掌仍能踩在原地。
+    const head = new Group(), headParts = new Group();
+    head.name = "guide-head";
+    head.position.y = 2.26;
+    headParts.position.y = -head.position.y;
+    parent.add(head);
+    head.add(headParts);
+    addPrincipalFace(headParts, elementary, trackEye, { oval, stroke, mouthAt, skin, ink, cream });
+    addPrincipalHair(headParts,elementary);
     if (elementary) {
       plate(parent,cream,[[-.36,2.12],[.35,2.12],[0,1.74]],.03,0,0,.43);
       for (const side of [-1,1]) {
@@ -169,14 +176,14 @@ export function createGuideModels() {
         const x=side*.43;
         const rim=[[-.335,.10],[-.25,.18],[.21,.18],[.345,.085],[.286,-.135],[.14,-.19],[-.205,-.166],[-.30,-.09]]
           .map(([dx,dy])=>new Vector3(x+dx,3.16+dy,.967-Math.abs(x+dx)*.13));
-        solid(parent,new TubeGeometry(new CatmullRomCurve3(rim,true),36,.033,7,true),0x303437,0,0,0);
-        stroke(parent,0x303437,[[side*.765,3.24,.86],[side*.94,3.19,.55],[side*1.01,3.13,.18]],.038);
+        solid(headParts,new TubeGeometry(new CatmullRomCurve3(rim,true),36,.033,7,true),0x303437,0,0,0);
+        stroke(headParts,0x303437,[[side*.765,3.24,.86],[side*.94,3.19,.55],[side*1.01,3.13,.18]],.038);
       }
-      stroke(parent,0x303437,[[-.14,3.20,.925],[0,3.29,.99],[.14,3.20,.925]],.04);
+      stroke(headParts,0x303437,[[-.14,3.20,.925],[0,3.29,.99],[.14,3.20,.925]],.04);
       plate(parent,cream,[[-.4,2.13],[.4,2.13],[0,1.37]],.04,0,0,.45);
       plate(parent,0x417e8c,[[-.12,2.06],[.12,2.06],[.13,1.57],[0,1.38],[-.12,1.57]],.045,0,0,.53);
     }
-    return { legs, rightArm, leftArm, keepsake, skirt };
+    return { legs, rightArm, leftArm, keepsake, skirt, head };
   }
 
   function addFigure(parent, id, trackEye) {

@@ -265,7 +265,7 @@
       paintCast();
       if (onScreen && !requested) {
         requested = true;
-        import("./home-scene.js?v=10").then(({ createHomeScene }) => {
+        import("./home-scene.js?v=11").then(({ createHomeScene }) => {
           if (lifetime.signal.aborted) return;
           scene = createHomeScene(plaza,sampleDance);
         }).catch(() => { plaza.dataset.figures = "still"; }).finally(()=>{

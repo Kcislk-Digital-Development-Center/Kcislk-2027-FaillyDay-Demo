@@ -2,6 +2,7 @@ import { Group, LatheGeometry, Matrix4, SplineCurve, Vector2, Vector3 } from "th
 import { catchChorusPose } from "./catch-chorus.js";
 import { sorrySorryPose } from "./sorry-sorry.js";
 import { createGongXiProps, gongXiPose } from "./gong-xi.js";
+import { byeByeByePose } from "./bye-bye-bye.js";
 
 const tau=2*Math.PI, up=new Vector3(0,1,0), direction=new Vector3();
 
@@ -28,9 +29,11 @@ export function makeArms(model,body,id,mascot) {
     model.oval(hand,palm,0,0,0,mascot ? .29 : .21,mascot ? .23 : .20,.19);
     const thumb=model.oval(hand,palm,side*.10,.07,.13,.095,.12,.085);
     let fingers;
-    const shoulder=new Vector3(side*(mascot ? 1.36 : .72),mascot ? 1.87 : 2.01,.12);
+    const shoulderHeight=mascot ? 1.87 : 2.01;
+    const shoulder=new Vector3(side*(mascot ? 1.36 : .72),shoulderHeight,.12);
     const elbow=new Vector3();
-    return (target,bentElbow,closedFist=false,point=0,spread=0,palmRoll=0,palmContact=0)=>{
+    return (target,bentElbow,closedFist=false,point=0,spread=0,palmRoll=0,palmContact=0,shoulderLift=0,palmPitch=0)=>{
+      shoulder.y=shoulderHeight+shoulderLift;
       if (bentElbow) elbow.copy(bentElbow);
       else {
         elbow.copy(shoulder).lerp(target,.49);
@@ -41,7 +44,7 @@ export function makeArms(model,body,id,mascot) {
       link(upper,shoulder,elbow,mascot ? .20 : .235);
       link(lower,elbow,target,mascot ? .17 : .20);
       hand.position.copy(target);
-      hand.rotation.set(0,-side*palmContact*1.05,palmRoll,"ZXY");
+      hand.rotation.set(palmPitch,-side*palmContact*1.05,palmRoll,"ZXY");
       const size=closedFist ? 1.20-.15*spread : 1;
       hand.scale.set(size,size,size*(1-.38*palmContact));
       thumb.visible=closedFist;
@@ -73,7 +76,7 @@ function makeDanceLegs(model,body,id,mascot) {
     const upper=model.oval(legs,mascot ? color : jacket,0,0,0,1,1,1);
     const lower=model.oval(legs,mascot ? color : elementary ? model.skin : jacket,0,0,0,1,1,1);
     const sole=model.oval(legs,color,0,0,0,mascot ? .42 : .26,.16,.34);
-    return (foot,direction,profile,bodyHeight,groundInverse,kneeOut)=>{
+    return (foot,direction,profile,bodyHeight,groundInverse,kneeOut,heading)=>{
       if (profile) {
         // 側看時膝蓋、腳跟和鞋尖各有軌跡，勾腿那一拍的小腿才能接近水平。
         const [kneeHeight,kneeReach,ankleHeight,ankleReach,pitch]=profile;
@@ -86,6 +89,7 @@ function makeDanceLegs(model,body,id,mascot) {
         const [offset,height,forward]=foot, out=direction*offset;
         hip.y=mascot && groundInverse ? .54 : 1.17;
         heel.set(sign*spacing+out*(mascot ? 1.6 : 1),.16+height,.16+forward);
+        if (heading) heel.applyAxisAngle(up,heading);
         if (groundInverse) heel.applyMatrix4(groundInverse);
         knee.copy(hip).lerp(heel,.50);
         knee.z+=.11+height*.78;
@@ -105,9 +109,10 @@ function makeDanceLegs(model,body,id,mascot) {
       }
     };
   });
-  return (pose,mirror,bodyHeight,groundInverse)=>setFeet.forEach((move,i)=>{
+  return (pose,mirror,bodyHeight,groundInverse,heading)=>setFeet.forEach((move,i)=>{
     const side=mirror ? 1-i : i;
-    move(pose.feet?.[side],mirror ? -1 : 1,pose.profileLegs?.[side],bodyHeight,groundInverse,pose.kneeOut ?? 0);
+    const foot=(elementary && pose.skirtFeet ? pose.skirtFeet : pose.feet)?.[side];
+    move(foot,mirror ? -1 : 1,pose.profileLegs?.[side],bodyHeight,groundInverse,pose.kneeOut ?? 0,heading);
   });
 }
 
@@ -139,6 +144,7 @@ function profileShuffle(phase) {
 }
 
 export function favouritePose(action,phase) {
+  if (action==="bye-bye-bye") return byeByeByePose(phase);
   if (action==="gong-xi") return gongXiPose(phase);
   if (action==="sorry-sorry") return sorrySorryPose(phase);
   if (action==="catch-catch") return catchChorusPose(phase);
@@ -230,6 +236,7 @@ export function createFavouriteDance(model,body,rig,id) {
       newYearProps?.(null);
       setMascotProfile?.(false);
       body.scale.set(1,1,1);
+      if (rig?.head) rig.head.rotation.x=0;
       if (rig?.skirt) rig.skirt.rotation.z=0;
     }
   }
@@ -238,7 +245,10 @@ export function createFavouriteDance(model,body,rig,id) {
     const profile=Boolean(pose.profileLegs);
     const height=pose.rise+(profile ? (mascot ? .78 : .32) : 0);
     body.position.set(sign*pose.shift,height,0);
-    body.rotation.set(pose.pitch ?? 0,sign*pose.turn,sign*pose.lean,"YXZ");
+    const nod=pose.headPitch ?? 0;
+    const turn=mascot ? (pose.mascotTurn ?? pose.turn) : pose.turn;
+    body.rotation.set((pose.pitch ?? 0)+(mascot ? .70*nod : 0),sign*turn,sign*pose.lean,"YXZ");
+    if (rig?.head) rig.head.rotation.x=nod;
     body.scale.set(1/Math.sqrt(pose.stretch),pose.stretch,1);
     setMascotProfile?.(profile);
     arms.forEach((move,i)=>{
@@ -248,7 +258,7 @@ export function createFavouriteDance(model,body,rig,id) {
       const elbow=pose.elbows && target(elbows[i],pose.elbows[side],mirror,profile);
       if (mascot && elbow && pose.mascotElbowDrop) elbow.y-=pose.mascotElbowDrop;
       move(hand,elbow,profile || pose.clenched,pose.pointing?.[side],pose.spread?.[side],
-        sign*(pose.palmRoll?.[side] ?? 0),pose.palmContact);
+        sign*(pose.palmRoll?.[side] ?? 0),pose.palmContact,pose.shoulderLift?.[side],pose.palmPitch?.[side]);
     });
     if (pose.newYear && !newYearProps) newYearProps=createGongXiProps(model,layer,body.parent,mascot);
     newYearProps?.(pose.newYear,hands);
@@ -257,7 +267,7 @@ export function createFavouriteDance(model,body,rig,id) {
       body.updateMatrix();
       groundInverse.copy(body.matrix).invert();
     }
-    placeFeet(pose,mirror,height,pose.plantedFeet ? groundInverse : null);
+    placeFeet(pose,mirror,height,pose.plantedFeet ? groundInverse : null,pose.pivotFeet ? sign*turn : 0);
     if (rig?.skirt) rig.skirt.rotation.z=sign*pose.lean*.36;
   }
   return {setActive,apply};
