@@ -1,5 +1,5 @@
 import { CircleGeometry, Group, MathUtils, Mesh, MeshBasicMaterial, Vector3 } from "three";
-import { createSmilingChairman } from "./chairman-model.js?v=2";
+import { createSmilingChairman } from "./chairman-model.js?v=3";
 
 import { createChairmanWalk } from "./chairman-walk.js?v=1";
 
@@ -103,7 +103,11 @@ export function createMapChairman(size, roofs, landmarks) {
   // 模型和傳遞中的紅包共用布料、印花與幾何，離開地圖時只釋放一次印花。
   function disposeTextures() {
     const textures = new Set();
-    root.traverse(part => { if (part.material?.map) textures.add(part.material.map); });
+    root.traverse(part => {
+      for (const texture of [part.material?.map, part.material?.bumpMap]) {
+        if (texture) textures.add(texture);
+      }
+    });
     for (const texture of textures) texture.dispose();
   }
 
