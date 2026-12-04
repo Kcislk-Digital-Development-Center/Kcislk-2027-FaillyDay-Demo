@@ -188,7 +188,7 @@
       modelState = "loading";
       updateView();
       try {
-        const { createDirectoryScene } = await import("./directory-scene.js?v=31-chairman-q-principals");
+        const { createDirectoryScene } = await import("./directory-scene.js?v=32-chairman-sculpt");
         if (signal.aborted) return;
         model = createDirectoryScene(modelView, centers, {
           imageFrameWidth, festivalMotion, onSelect, onTalk, onIntroduce, onZoomChange: setZoomControls,

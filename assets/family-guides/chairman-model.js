@@ -1,8 +1,11 @@
 import * as THREE from 'three';
+import { addFortuneHat } from './chairman-hat.js?v=1';
+import { addChairmanHead } from './chairman-head.js?v=1';
 
 // 董事長造型以 +Z 為正面，笑眼與嘴角固定在同一臉型上。
-export function createSmilingChairman() {
+export function createSmilingChairman({ detail = "studio" } = {}) {
   const root=new THREE.Group(), head=new THREE.Group(), figure=new THREE.Group();
+  head.userData.figureDetail=detail;
   root.name='董事長'; head.name='頭部'; root.add(figure,head);
   // 約兩頭身的公仔比例，保留衣領到下顎的距離。
   figure.scale.set(1.015,1,1);
@@ -111,9 +114,6 @@ export function createSmilingChairman() {
     oval(foot,boot,0,.166,.14,.243,.135,.34);
     curve(foot,gold,[[sign*.14,.19,.35],[sign*.05,.22,.41],[-sign*.025,.24,.42]],.012);
   }
-  const neck=mat(0xcc8c66,0,.74);
-  ringProfile(figure,neck,[[2.27,.185,.168,.045],[2.36,.190,.170,.057],
-    [2.51,.207,.182,.083],[2.69,.232,.207,.11],[2.82,.232,.209,.13]]);
   ringProfile(figure,wine,[[2.28,.333,.257],[2.37,.292,.229],[2.41,.254,.214]]);
   ringProfile(figure,gold,[[2.395,.263,.220],[2.414,.255,.216]]);
   ringProfile(figure,wine,[[1.36,.564,.373],[1.40,.577,.382],[1.54,.566,.374],[1.57,.553,.368]]);
@@ -180,187 +180,7 @@ export function createSmilingChairman() {
     tip.rotation.z=.16;
   }
   oval(envelope,skin,.217,-.250,.057,.061,.038,.040).rotation.z=.82;
-  // 正面輪廓採用參考公仔的比例。各列記錄由頭頂至下顎的高度與左右邊界，
-  // 與臉部展開圖共用座標，轉身後仍有完整的頭骨、髮束與鼻樑。
-  const silhouette=[
-    [12,211,211],[13,204,222],[16,185,243],[22,160,259],[31,135,273],
-    [44,108,288],[56,85,300],[63,72,323],[80,53,349],[100,37,371],
-    [124,25,392],[154,16,410],[187,12,421],[217,12,425],[246,16,421],
-    [271,23,413],[289,30,404],[302,37,398],[321,46,390],[339,56,383],
-    [359,68,373],[377,81,360],[395,97,346],[414,107,335],[434,125,319],
-    [451,144,302],[465,164,281],[476,185,258],[482,203,241],[484,219,223],
-    [484.3,221,221]
-  ];
-  // 座標由正面及斜側參考圖對齊。每列依序為高度、耳前轉折、前臉與後腦深度。
-  // 耳下至下巴的截面逐漸往前，讓笑頰和頦部在側面也有飽滿的弧線。
-  const jawDepth=[
-    [181,0.254,0.69,-1.016],[207,0.157,0.725,-0.98],[234,0.076,0.741,-0.865],[260,0.008,0.752,-0.82],
-    [283,0.029,0.755,-0.791],[304,0.168,0.763,-0.745],[324,0.269,0.772,-0.718],[343,0.324,0.784,-0.65],
-    [360,0.358,0.788,-0.615],[378,0.419,0.816,-0.571],[393,0.47,0.867,-0.462],[408,0.489,0.891,-0.356],
-    [422,0.525,0.891,-0.275],[436,0.555,0.893,-0.095],[449,0.575,0.897,0.094],[461,0.685,0.883,0.3],
-    [472,0.795,0.862,0.495],[479,0.825,0.844,0.63],[484.3,0.804,0.804,0.804]
-  ];
-  const pixelScale=211, centerX=221, centerY=254, crown=12, chin=484.3;
-  const temples=[[0,93],[.36,100],[.57,124],[.73,173],[.86,242],[1,318],[1.09,328],
-    [1.24,302],[1.47,306],[1.64,340],[1.81,383],[1.94,410],[2.36,427],[2.78,424],[Math.PI,415]];
-  head.scale.set(1.035,1.025,1.015);
-  head.rotation.set(.022,.008,-.013);
-
-  // 用相鄰截面的同向切線平順連接顎線與鬢角，轉到側面時不會出現折痕。
-  function makeContour(points) {
-    const slopes=points.slice(1).map((point,i)=>point.slice(1).map((value,k)=>
-      (value-points[i][k+1])/(point[0]-points[i][0])));
-    const tangents=points.map((_,i)=>{
-      if(i===0) return slopes[0];
-      if(i===points.length-1) return slopes[i-1];
-      return slopes[i].map((next,k)=>{
-        const prev=slopes[i-1][k];
-        return prev*next<=0 ? 0 : 2*prev*next/(prev+next);
-      });
-    });
-    return height=>{
-      let i=1;
-      while(i<points.length-1 && points[i][0]<height) i++;
-      const low=points[i-1], high=points[i], span=high[0]-low[0];
-      const t=THREE.MathUtils.clamp((height-low[0])/span,0,1), blend=t*t*(3-2*t);
-      return low.slice(1).map((value,k)=>THREE.MathUtils.lerp(value,high[k+1],blend)
-        +span*t*(1-t)*((1-t)*tangents[i-1][k]-t*tangents[i][k]));
-    };
-  }
-  const skullOutline=makeContour(silhouette), profileDepth=makeContour(jawDepth), hairline=makeContour(temples);
-  function ovalRelief(x,y,cx,cy,rx,ry) {
-    return Math.exp(-(((x-cx)/rx)**2+((y-cy)/ry)**2));
-  }
-  function expression(px,py) {
-    const x=px-223, ax=Math.abs(x);
-    const at=(cx,cy,rx,ry)=>ovalRelief(ax,py,cx,cy,rx,ry);
-    const cheek=.135*at(87,338,49,39)+.036*at(90,375,52,54);
-    const brow=.052*at(66,245,32,15)-.044*at(63,272,39,18);
-    const lid=.045*at(64,285,28,10)+.032*at(68,307,30,13);
-    const bridge=.128*at(0,311,17,52);
-    const nose=.192*at(0,349,26,24)+.081*at(26,355,13,15)
-      -.023*at(21,369,7,5)+.021*at(0,369,9,8);
-    const smileFold=41+28*THREE.MathUtils.smoothstep(py,351,409);
-    const dimple=-.034*at(smileFold,386,5.5,29)+.027*at(smileFold+12,386,14,32);
-    const t=THREE.MathUtils.clamp(x/57,-1,1), opening=1-t*t;
-    const top=398-6*t*t, bottom=top+34*opening**.67;
-    const mouth=opening*(-.044*Math.exp(-(((py-(top+bottom)/2)/12)**2))
-      +.027*Math.exp(-(((py-top+2)/6)**2))+.024*Math.exp(-(((py-bottom-2)/6)**2)));
-    return cheek+brow+lid+bridge+nose+dimple+mouth+.068*at(0,450,47,21);
-  }
-  const portrait=mat(0xffffff,0,.72);
-  // 已上色的公仔保留柔和的底光，校園光線仍會在鼻頭、雙頰與髮束上轉動。
-  portrait.color.setScalar(.33);
-  portrait.emissive.setHex(0xffffff);portrait.emissiveIntensity=.65;portrait.toneMapped=false;
-  function headPoint(u,v){
-    const longitude=(u-.5)*Math.PI*2, a=longitude-.36*Math.sin(longitude);
-    const sin=Math.sin(a), cos=Math.cos(a), py=THREE.MathUtils.lerp(chin,crown,v);
-    const [left,right]=skullOutline(py);
-    const middle=(left+right)/2;
-    const px=middle+(right-left)*sin/2;
-    const cheekWidth=1+.020*Math.exp(-(((py-290)/48)**2))+.073*Math.exp(-(((py-393)/68)**2))+.047*Math.exp(-(((py-450)/31)**2));
-    const x=(middle-centerX+(px-middle)*cheekWidth)/pixelScale, y=(centerY-py)/pixelScale;
-    const round=Math.sqrt(Math.max(0,1-(2*v-1)**2));
-    const forehead=THREE.MathUtils.smoothstep(py,41,142)*(1-THREE.MathUtils.smoothstep(py,180,365));
-    const skullDepth=round*(.835+.035*forehead), centerZ=.007-.052*(2*v-1);
-    const hairEnd=hairline(Math.abs(a))[0]+3*sin;
-    const hairCoverage=1-THREE.MathUtils.smoothstep(py,hairEnd-2,hairEnd+2);
-    // 從額前分線往後梳的寬髮束。後腦使用同一套髮流，繞到背面仍可見起伏。
-    const comb=(py-40-62*Math.sin(Math.abs(a)*.77)+15*Math.sin(2*a))/61;
-    const ridge=(.5+.5*Math.cos(2*Math.PI*comb))**.8;
-    const hairLift=hairCoverage*round*(ridge-.48)*(.017+.024*(1-Math.max(0,cos)));
-    const [pivot,front,rear]=profileDepth(py);
-    const curve=1-.39*Math.exp(-(((py-362)/104)**2));
-    const arc=Math.abs(cos)*((cos*cos+.016)/1.016)**((curve-1)/2);
-    const jaw=pivot+(cos>=0?front-pivot:rear-pivot)*arc;
-    const contour=THREE.MathUtils.lerp(centerZ+skullDepth*cos,jaw,THREE.MathUtils.smoothstep(py,180,306));
-    const depth=contour+expression(px,py)*Math.max(0,cos)**1.55;
-    // 耳廓嵌入頭骨外側的淺窩，鬢髮順勢收在耳後。
-    const earSeat=.177*ovalRelief(Math.abs(a),py,1.64,340,.55,53);
-    return [x+sin*(hairLift*(1-Math.abs(sin)**4)-earSeat),y,depth+cos*hairLift];
-  }
-  const sculpt=surface(head,portrait,172,144,headPoint);
-  sculpt.name='笑眼與梳髮';sculpt.castShadow=false;sculpt.receiveShadow=false;
-  // 鼻頭下方往內收，鼻翼和鼻樑使用頭部相同的展開座標，轉向時可以看到鼻尖的圓度。
-  const noseContour=makeContour([[305,8,-.014],[321,13,-.002],[335,22,.030],[346,32,.074],
-    [352,39,.089],[358,42,.076],[364,35,.048],[369,24,.011],[374,8,-.022]]);
-  const noseUv=[];
-  const nose=surface(head,portrait,64,36,(u,v)=>{
-    const py=THREE.MathUtils.lerp(374,305,v),[width,lift]=noseContour(py);
-    const a=(u-.5)*Math.PI*2, px=224+width*Math.sin(a);
-    const [left,right]=skullOutline(py);
-    const azimuth=Math.asin((2*px-left-right)/(right-left));
-    let longitude=azimuth;
-    for(let i=0;i<4;i++) longitude-=(longitude-.36*Math.sin(longitude)-azimuth)/(1-.36*Math.cos(longitude));
-    const texU=.5+longitude/(2*Math.PI),texV=(chin-py)/(chin-crown);
-    noseUv.push(texU,texV);
-    const point=headPoint(texU,texV);
-    point[2]+=-.022+(lift+.022)*Math.cos(a);
-    return point;
-  });
-  nose.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(noseUv,2));
-  nose.castShadow=false;nose.receiveShadow=false;
-  // 耳前貼著笑頰，耳後向外翻。輪廓的三欄來自正面橫縱座標及斜側橫座標。
-  const earOutline=[
-    [83,328,158],[78,305,146],[68,288,128],[54,283,108],[40,294,87],
-    [32,314,75],[33,338,74],[43,362,83],[56,378,98],[72,389,117],
-    [86,390,138],[96,377,157],[101,353,163]
-  ];
-  const yaw=THREE.MathUtils.degToRad(34);
-  const rim=new THREE.CatmullRomCurve3(earOutline.map(([px,py,sideX])=>{
-    const x=(px-centerX)/pixelScale;
-    return V(x,(centerY-py)/pixelScale,((sideX-229)/209-x*Math.cos(yaw))/Math.sin(yaw));
-  }),true);
-  const earCenter=V(-.753,-.399,.210);
-  const earMap=texture(96,112,c=>{
-    const skin=c.createLinearGradient(0,0,65,112);
-    skin.addColorStop(0,'#f4bc8b');skin.addColorStop(.52,'#e9aa79');skin.addColorStop(1,'#e4a271');
-    c.fillStyle=skin;c.fillRect(0,0,96,112);
-    const shade=c.createRadialGradient(63,49,1,63,49,37);
-    shade.addColorStop(0,'rgba(192,124,80,.32)');shade.addColorStop(1,'rgba(208,139,88,0)');
-    c.fillStyle=shade;c.fillRect(0,0,96,112);
-  });
-  const earMaterial=mat(0xffffff,0,.78);
-  earMaterial.map=earMap;earMaterial.color.setScalar(.19);
-  earMaterial.emissiveMap=earMap;earMaterial.emissive.setHex(0xffffff);
-  earMaterial.emissiveIntensity=.80;earMaterial.toneMapped=false;
-  const earNormal=V(-.79,0,.61);
-  for(const side of [-1,1]) {
-    const earUv=[];
-    const ear=surface(head,earMaterial,52,28,(u,v)=>{
-      const edge=rim.getPoint(u),lat=(v-.5)*Math.PI, radial=Math.cos(lat), cap=Math.sin(lat);
-      const delta=edge.sub(earCenter),axial=delta.dot(earNormal);
-      const point=earCenter.clone().addScaledVector(delta,radial)
-        .addScaledVector(earNormal,axial*(radial*radial-radial));
-      const bowl=ovalRelief(point.y,point.z,-.34,.19,.14,.11)*Math.max(0,cap);
-      const lift=cap*(cap>0?.132:.078)-.053*bowl;
-      point.x-=lift*.79;point.z+=lift*.61;
-      const projectedX=229+209*(point.x*Math.cos(yaw)+point.z*Math.sin(yaw));
-      earUv.push(THREE.MathUtils.clamp((projectedX-67)/102,0,1),
-        THREE.MathUtils.clamp((point.y+.66)/.56,0,1));
-      return [side*(.024-point.x),point.y,point.z+.038];
-    });
-    ear.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(earUv,2));
-    ear.castShadow=false;ear.receiveShadow=false;
-  }
-
-  // 標準材質隨校園光源受光，皮膚和髮絲的細紋由同一顆立體頭部承載。
-  const loader=new THREE.TextureLoader();
-  function applyTexture(url,slot,colorSpace) {
-    return new Promise(resolve=>{
-      const map=loader.load(url,()=>resolve(true),undefined,()=>{
-        portrait[slot]=null;
-        if(slot==='map') {portrait.emissive.setHex(0x000000);portrait.emissiveMap=null;portrait.color.setHex(0xebad82);}
-        portrait.needsUpdate=true;resolve(false);
-      });
-      map.colorSpace=colorSpace;map.anisotropy=4;portrait[slot]=map;
-      if(slot==='map') portrait.emissiveMap=map;
-    });
-  }
-  portrait.bumpScale=.014;
-  const ready=Promise.all([
-    applyTexture(new URL('./chairman-portrait.webp',import.meta.url).href,'map',THREE.SRGBColorSpace),
-    applyTexture(new URL('./chairman-carving.webp',import.meta.url).href,'bumpMap',THREE.NoColorSpace)
-  ]);
+  const ready=addChairmanHead(head);
+  addFortuneHat(head);
   return {root,head,envelope,packetBody,ready};
 }

@@ -1,5 +1,5 @@
 import { CircleGeometry, Group, MathUtils, Mesh, MeshBasicMaterial, Vector3 } from "three";
-import { createSmilingChairman } from "./chairman-model.js?v=3";
+import { createSmilingChairman } from "./chairman-model.js?v=4";
 
 import { createChairmanWalk } from "./chairman-walk.js?v=1";
 
@@ -11,7 +11,7 @@ const displaySeconds = 3.0;
 // 迎賓鑼旁的步道同時經過學生與校長。距離使用校園世界座標，樓層不同不算相遇。
 export function createMapChairman(size, roofs, landmarks) {
   const group = new Group();
-  const { root, head, envelope, packetBody } = createSmilingChairman();
+  const { root, head, envelope, packetBody } = createSmilingChairman({ detail: "map" });
   const restingPitch = head.rotation.x;
   root.scale.setScalar(1.34);
   group.position.set((.814 - .5) * size.width, .22, (.1645 - .5) * size.depth);

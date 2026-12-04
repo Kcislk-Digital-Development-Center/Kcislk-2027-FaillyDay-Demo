@@ -92,6 +92,7 @@ export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairma
   const heading=document.createElement("strong");
   heading.className="campus-play-title";heading.textContent=words("校園互動","Campus play");
   bar.append(heading);
+  const chairmanHeight=7.66; // 紅包對話和名牌共用帽頂上方的位置。
   const chairmanLabel=["董事長","Chairman"], directorLabel=directorSun.label;
   const choices=[{id:"chairman",icon:"🧧",label:chairmanLabel},{id:"director-sun",icon:"👓",label:directorLabel},
     {id:"orca",icon:"🐋",label:["看虎鯨","Find the orca"]},{id:"helpers",icon:"👋",label:["看夥伴示範","Meet the hosts"]},...toyActions];
@@ -149,7 +150,7 @@ export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairma
   });
   const name = words(...chairmanLabel), directorName = words(...directorLabel);
   const greeterTargets = [
-    {id:"chairman", label:name, root:chairman.group, height:6.65, faceHeight:4.85, greet:meetChairman},
+    {id:"chairman", label:name, root:chairman.group, height:chairmanHeight, faceHeight:4.85, greet:meetChairman},
     {id:"director-sun", label:directorName, root:directorSun.root, height:directorSun.headHeight,
       faceHeight:directorSun.headHeight*.75, greet:meetDirectorSun}
   ].map(person=>{
@@ -251,7 +252,7 @@ export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairma
       following=true;
     }
     if (!alreadyGreeted) chairman.greetVisitor(camera, canAnimate());
-    say(chairman.group, 6.65, name, alreadyGreeted
+    say(chairman.group, chairmanHeight, name, alreadyGreeted
       ? ["新年快樂！紅包收好囉！","Happy New Year! Enjoy your red envelope!"]
       : ["這個紅包送給你，祝你新年快樂！","A red envelope for you. Happy New Year!"], "chairman");
   }
@@ -358,9 +359,9 @@ export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairma
   function projectSpeech(bounds,tools,obstacles) {
     let speech=manual;
     const recipient=chairman.recipient;
-    if (!speech && recipient && !replies.get(recipient)?.ready && position(chairman.group,6.65,bounds)) {
+    if (!speech && recipient && !replies.get(recipient)?.ready && position(chairman.group,chairmanHeight,bounds)) {
       const personName=recipient.design?.name || words(...(cast[recipient.id]?.name || recipient.spec.name));
-      speech={root:chairman.group,height:6.65,name,kind:"chairman",partner:recipient.root,partnerHeight:3.6,
+      speech={root:chairman.group,height:chairmanHeight,name,kind:"chairman",partner:recipient.root,partnerHeight:3.6,
         lines:[personName+"，這個紅包送給你！", "Happy New Year, "+personName+"! This red envelope is for you!"]};
     }
     if (manual?.helper && manual.helper.workAge!==null) speech=demoSpeech(manual.helper);

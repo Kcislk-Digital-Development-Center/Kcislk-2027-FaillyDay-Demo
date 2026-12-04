@@ -17,9 +17,9 @@
     figure{margin:14px 0}.stage{position:relative;overflow:hidden;height:clamp(300px,calc(100svh - 190px),780px);border:1px solid #d7c7af;border-radius:12px;background:radial-gradient(ellipse at 44% 36%,#fffaf0 7%,#f4e7d6 70%,#eadac3)}
     canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}canvas:focus-visible{outline:3px solid #8e493c;outline-offset:-4px}
     .stage p{position:absolute;inset:auto 15px 12px;margin:0;color:#664d3d;text-align:center;font-size:14px}
-    nav{gap:6px}button{font:inherit;font-size:14px;color:inherit;border:1px solid #c8b69d;border-radius:7px;min-width:58px;min-height:40px;padding:7px 15px;background:#fffaf1;cursor:pointer}button[aria-pressed=true]{background:#89362e;color:white;border-color:#89362e}
+    nav{gap:6px;flex-wrap:wrap}footer{flex-wrap:wrap}button{font:inherit;font-size:14px;color:inherit;border:1px solid #c8b69d;border-radius:7px;min-width:58px;min-height:40px;padding:7px 11px;background:#fffaf1;cursor:pointer}button[aria-pressed=true]{background:#89362e;color:white;border-color:#89362e}
     footer p{margin:0;font-size:13px;color:#62574d}button:focus-visible,a:focus-visible{outline:3px solid #af742d;outline-offset:2px}
-    @media(max-width:520px){footer{flex-direction:column;align-items:flex-start}main{padding-top:14px}.stage{height:clamp(300px,calc(100svh - 185px),730px)}}
+    @media(max-width:520px){footer{flex-direction:column;align-items:flex-start}main{padding-top:14px}.stage{height:clamp(300px,calc(100svh - 235px),730px)}}
   </style>
   <script type="importmap">{"imports":{"three":"../../../vendor/three/three.module.js?v=187"}}</script>
 </head>
@@ -28,19 +28,23 @@
     <header><div><p>林口康橋家庭日</p><h1>董事長</h1></div><a href="../../../#directory">回到地圖導覽</a></header>
     <figure aria-label="董事長的立體公仔">
       <div class="stage">
-        <canvas id="character" tabindex="0" aria-label="穿財神袍、雙手捧福字紅包的董事長。拖曳或使用左右方向鍵旋轉，加減鍵縮放。"></canvas>
+        <canvas id="character" tabindex="0" aria-label="頭戴紅金財神帽、身穿財神袍、雙手捧福字紅包的董事長。拖曳或使用左右方向鍵旋轉，加減鍵縮放。"></canvas>
         <p id="status" role="status">正在載入角色…</p>
       </div>
     </figure>
     <footer>
       <nav aria-label="觀看位置">
         <button type="button" data-view="full" aria-pressed="true">全身</button>
-        <button type="button" data-view="face" aria-pressed="false">臉部</button>
+        <button type="button" data-view="face" aria-pressed="false">正面</button>
+        <button type="button" data-view="left45" aria-pressed="false">左 45°</button>
+        <button type="button" data-view="right45" aria-pressed="false">右 45°</button>
+        <button type="button" data-view="left90" aria-pressed="false">左 90°</button>
+        <button type="button" data-view="right90" aria-pressed="false">右 90°</button>
         <button type="button" data-view="packet" aria-pressed="false">紅包</button>
       </nav>
       <p>拖曳旋轉，滾輪或雙指縮放</p>
     </footer>
   </main>
-  <script type="module" src="./studio.js?v=1"></script>
+  <script type="module" src="./studio.js?v=2"></script>
 </body>
 </html>
