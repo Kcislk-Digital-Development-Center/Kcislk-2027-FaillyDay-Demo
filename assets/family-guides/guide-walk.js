@@ -23,7 +23,12 @@
   const bar = 3.84; // 八拍共用同一個時鐘，換位後仍能踩在同一拍。
   const phraseSeconds=bar/2, signatureCycle=.48, signatureSeconds=8*signatureCycle;
   const favouriteSeconds=signatureSeconds+(favouriteSteps.length-1)*phraseSeconds;
-  const ensembleSrc = id => "assets/family-guides/walk/" + id + "-ensemble.webp?v=" + (id === "elementary" ? 4 : 2);
+  function sheetSrc(id,clip="") {
+    const principal=id==="elementary" || id==="secondary";
+    const version=principal ? "?v=5" : clip==="ensemble" ? "?v=2" : "";
+    return "assets/family-guides/walk/"+id+(clip ? "-"+clip : "")+".webp"+version;
+  }
+  const ensembleSrc = id => sheetSrc(id,"ensemble");
   // 單曲圖集從第零列起算，舞台和頁底都依同一段音檔的播放時間取格。
   const songClips = [
     { name:"catch-catch", title:"Catch Catch", seconds:13.061224, frames:168, row:0, audio:"catch-catch-chorus.mp3" },
@@ -56,7 +61,7 @@
       music:originalGroove },
     ...songClips.map(clip=>({
       id:clip.name, title:[clip.title,clip.englishTitle ?? clip.title], seconds:clip.seconds, sample:seconds=>songFrame(clip,seconds),
-      sheet:{ key:clip.name, rows:Math.ceil(clip.frames/frames), src:id=>"assets/family-guides/walk/"+id+"-"+clip.name+".webp" },
+      sheet:{ key:clip.name, rows:Math.ceil(clip.frames/frames), src:id=>sheetSrc(id,clip.name) },
       music:{ file:"assets/family-guides/music/"+clip.audio }
     }))
   ];
@@ -161,7 +166,7 @@
         track.append(node);
         const actor={ id,node,sprite,portrait,atlas:{},settled:new Set(),frameKey:"",mascot:id==="green" || id==="aqua" };
         actors.push(actor);
-        loadSheet(actor,"solo","assets/family-guides/walk/"+id+".webp"+(id==="elementary" ? "?v=3" : ""));
+        loadSheet(actor,"solo",sheetSrc(id));
         loadSheet(actor,"partner",ensembleSrc(id));
       }
     }

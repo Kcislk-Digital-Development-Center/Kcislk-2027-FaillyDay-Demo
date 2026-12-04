@@ -3,7 +3,8 @@ import {
 } from "three";
 
 import { createStations } from "./map-stations.js?v=1";
-import { createGuideModels } from "./guide-models.js?v=7";
+import { createGuideModels } from "./guide-models.js?v=9";
+import { principalColors } from "./principal-wardrobe.js";
 
 // 依校園圖的步道與空地配置路線。「終點」是角色站的位置，道具固定在一臂之外。
 const routines = [
@@ -19,7 +20,7 @@ const routines = [
 
 export function createMapCharacters(size) {
   const group = new Group();
-  const { addFigure, solid, oval, stroke, disk, block, skin } = createGuideModels();
+  const { addFigure, solid, oval, stroke, disk, block } = createGuideModels();
   const stations = createStations({solid, oval, stroke, disk, block});
   const shadowMaterial = new MeshBasicMaterial({color:0x614c38,transparent:true,opacity:.24,depthWrite:false});
   const onCampus = ([u,v],floor) => new Vector3((u/100-.5)*size.width,floor,(v/100-.5)*size.depth);
@@ -39,6 +40,10 @@ export function createMapCharacters(size) {
     root.add(shadow,body);
     const isMascot = spot.id === "green" || spot.id === "aqua";
     const rig = addFigure(body, spot.id);
+    // 地圖的建築陰影只烘焙一次，走動的公仔使用腳下隨行的圓影。
+    if (rig) body.traverse(part => {
+      if (part.isMesh) part.castShadow = part.receiveShadow = false;
+    });
     body.rotation.order="YXZ";
     body.scale.setScalar(1.48);
     // 屋簷要讓出公仔與手持物的寬度，也預留被抓起時左右擺動的空間。
@@ -46,11 +51,13 @@ export function createMapCharacters(size) {
     const carryRadius=Math.hypot(Math.max(-figureBounds.min.x,figureBounds.max.x),
       Math.max(-figureBounds.min.z,figureBounds.max.z))+1.25;
 
-    const sleeveColor = isMascot ? spot.accent : spot.id === "elementary" ? 0x575965 : 0x2d4059;
+    const outfit = principalColors[spot.id];
+    const sleeveColor = outfit?.cloth ?? spot.accent;
+    const lowerColor = spot.id === "elementary" ? outfit.skin : sleeveColor;
     const sleeve = solid(root,disk,sleeveColor,0,0,0,.26,1,.26);
-    const forearm = solid(root,disk,sleeveColor,0,0,0,.20,1,.20);
-    const elbowJoint = oval(root,sleeveColor,0,0,0,.24,.25,.24);
-    const hand = oval(root,isMascot ? spot.accent : skin,0,0,0,.28,.31,.28);
+    const forearm = solid(root,disk,lowerColor,0,0,0,.20,1,.20);
+    const elbowJoint = oval(root,lowerColor,0,0,0,.24,.25,.24);
+    const hand = oval(root,outfit?.skin ?? spot.accent,0,0,0,.28,.31,.28);
     const travel = path.getLength()/spot.speed;
     const workTime = 4.6, restTime = 1.4;
     const bounds = new Box3().setFromPoints(path.getPoints(16));

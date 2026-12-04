@@ -1,7 +1,7 @@
 import { CylinderGeometry, DirectionalLight, Group, HemisphereLight, OrthographicCamera, Scene, WebGLRenderer } from "three";
-import { createGuideModels } from "../assets/family-guides/guide-models.js?v=8";
+import { createGuideModels } from "../assets/family-guides/guide-models.js?v=9";
 import { posterInks as ink } from "../assets/family-guides/poster-inks.js";
-import { createEnsemblePose } from "./ensemble-poses.js?v=4";
+import { createEnsemblePose } from "./ensemble-poses.js?v=5";
 
 // renderWalkSheet(id) 輸出獨舞圖集，true 輸出互動圖集，傳入曲目代號則輸出該首舞蹈。
 // 執行時網頁只播放透明圖集，開啟時間表或地圖都不必再建立 WebGL 畫布。
@@ -126,6 +126,27 @@ function pose(action, fraction, figure) {
     props.weight.position.set(-1.27,1.30+1.12*lift,1.03);
     props.weight.rotation.z=-.2+.3*lift;
   } else props.weight.position.set(-1.02,1.34,.31);
+}
+
+/** 以實際的公仔輸出透明全身照，供導覽卡與無 WebGL 時的首頁使用。 */
+export async function renderPrincipalStill(id, portrait=false) {
+  const width=448, height=portrait ? 672 : 448;
+  const scene=new Scene(),body=group(scene);
+  const model=createGuideModels({detail:"portrait"});
+  model.addFigure(body,id);
+  body.rotation.y=id==="elementary" ? -.16 : .13;
+  const top=4.51, bottom=-.12, halfWidth=(top-bottom)*width/height/2;
+  const camera=new OrthographicCamera(-halfWidth,halfWidth,top,bottom,.1,30);
+  camera.position.set(portrait ? .13 : 0,.02,11);
+  const key=new DirectionalLight(0xffeddb,1.60), fill=new DirectionalLight(0xe1ebf2,.75);
+  const edge=new DirectionalLight(0xffe0be,1.45);
+  key.position.set(-4,7,6);fill.position.set(4,4,4);edge.position.set(1.5,5,-4);
+  scene.add(new HemisphereLight(0xfff5e9,0xe0d5cb,1.58),key,fill,edge);
+  const renderer=new WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});
+  try {
+    renderer.setClearColor(0,0);renderer.setSize(width,height,false);renderer.render(scene,camera);
+    return await new Promise(resolve=>renderer.domElement.toBlob(resolve,"image/webp",.94));
+  } finally {renderer.dispose();renderer.forceContextLoss();}
 }
 
 // 將校長揮手預算成透明圖集，開啟網站時播放平面動畫即可。

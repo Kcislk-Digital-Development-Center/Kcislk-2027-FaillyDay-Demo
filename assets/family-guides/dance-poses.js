@@ -3,6 +3,7 @@ import { catchChorusPose } from "./catch-chorus.js";
 import { sorrySorryPose } from "./sorry-sorry.js";
 import { createGongXiProps, gongXiPose } from "./gong-xi.js";
 import { byeByeByePose } from "./bye-bye-bye.js";
+import { principalColors } from "./principal-wardrobe.js";
 
 const tau=2*Math.PI, up=new Vector3(0,1,0), direction=new Vector3();
 
@@ -20,11 +21,12 @@ function link(mesh,start,end,radius) {
 }
 
 export function makeArms(model,body,id,mascot) {
-  const sleeve=mascot ? (id==="green" ? 0x739a66 : 0x62b3ba) : (id==="elementary" ? 0x575965 : 0x2d4059);
-  const palm=mascot ? (id==="green" ? 0x99b57e : 0x83cdcb) : model.skin;
+  const outfit=principalColors[id];
+  const sleeve=mascot ? (id==="green" ? 0x739a66 : 0x62b3ba) : outfit.cloth;
+  const palm=mascot ? (id==="green" ? 0x99b57e : 0x83cdcb) : outfit.skin;
   return [-1,1].map(side=>{
     const upper=model.oval(body,sleeve,0,0,0,1,1,1);
-    const lower=model.oval(body,sleeve,0,0,0,1,1,1);
+    const lower=model.oval(body,id==="elementary" ? palm : sleeve,0,0,0,1,1,1);
     const hand=group(body);
     model.oval(hand,palm,0,0,0,mascot ? .29 : .21,mascot ? .23 : .20,.19);
     const thumb=model.oval(hand,palm,side*.10,.07,.13,.095,.12,.085);
@@ -68,13 +70,13 @@ function makeDanceLegs(model,body,id,mascot) {
   const legs=group(body);
   const elementary=id==="elementary";
   const spacing=mascot ? .78 : elementary ? .32 : .43;
-  const jacket=0x2d4059, shoeColor=elementary ? 0x2d3036 : 0x49382f;
+  const outfit=principalColors[id], jacket=outfit?.lower, shoeColor=outfit?.shoes;
   const setFeet=[-1,1].map(sign=>{
     const hip=new Vector3(sign*spacing,1.17,0);
     const knee=new Vector3(), heel=new Vector3();
     const color=mascot ? (id==="green" ? 0x729661 : 0x5da9b1) : shoeColor;
     const upper=model.oval(legs,mascot ? color : jacket,0,0,0,1,1,1);
-    const lower=model.oval(legs,mascot ? color : elementary ? model.skin : jacket,0,0,0,1,1,1);
+    const lower=model.oval(legs,mascot ? color : elementary ? outfit.skin : jacket,0,0,0,1,1,1);
     const sole=model.oval(legs,color,0,0,0,mascot ? .42 : .26,.16,.34);
     return (foot,direction,profile,bodyHeight,groundInverse,kneeOut,heading)=>{
       if (profile) {

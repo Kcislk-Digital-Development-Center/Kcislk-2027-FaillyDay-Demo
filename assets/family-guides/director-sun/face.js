@@ -1,5 +1,5 @@
 import { Color, Float32BufferAttribute, Group } from "three";
-import { finish, form, oval, point, section, smooth, surface, tapered } from "./sculpt.js";
+import { finish, form, oval, point, section, smooth, surface, tapered } from "./sculpt.js?v=2";
 
 export const faceProfile = [
   [32,545,.4,.4,-3],[52,545,59,50,-3],[90,545,92,74,-2],[141,545,109,88,0],
@@ -20,26 +20,28 @@ function front(x,y) {
   return cz+rz*cos+smooth(.02,.64,cos)*relief(x,y);
 }
 
-// 眼白、虹膜與高光共用杏眼的弧面與眼瞼邊界，從側面看也貼合臉部。
-function almondEye(parent,side,palette) {
-  const eye=new Group(), cx=545+side*44, cy=194, half=20.8;
+const directorFeatures = { spacing:44, eyeY:194, halfEye:20.8, tilt:2.4, upper:11.4, lower:8.1, browWeight:1 };
+
+// 眼白、虹膜與高光貼合同一個眼瞼。校長的瞳孔與兩點反光另設視線關節。
+export function almondEye(parent,side,palette,depthOfFace=front,features=directorFeatures,trackEye) {
+  const eye=new Group(), cx=545+side*features.spacing, cy=features.eyeY, half=features.halfEye;
   eye.name=side<0 ? "right-almond-eye" : "left-almond-eye";
   parent.add(eye);
   function lids(x) {
-    const s=(x-cx)/half, arc=Math.max(0,1-s*s)**.78, mid=cy-2.4*side*s;
-    return [mid-11.4*arc,mid+8.1*arc];
+    const s=(x-cx)/half, arc=Math.max(0,1-s*s)**.78, mid=cy-features.tilt*side*s;
+    return [mid-features.upper*arc,mid+features.lower*arc];
   }
   function depth(x,y) {
     const [top,bottom]=lids(x);
     const v=(y-top)/Math.max(.001,bottom-top);
-    return front(x,y)+1.7+3.1*Math.max(0,1-((x-cx)/half)**2)*4*v*(1-v);
+    return depthOfFace(x,y)+1.7+3.1*Math.max(0,1-((x-cx)/half)**2)*4*v*(1-v);
   }
   surface(eye,palette.white,48,20,(u,v)=>{
     const x=cx+half*(2*u-1), [top,bottom]=lids(x), y=top+(bottom-top)*v;
     return point(x,y,depth(x,y));
   },{wrap:false});
-  function inlay(name,material,x0,y0,rx,ry,lift) {
-    const part=surface(eye,material,48,24,(u,v)=>{
+  function inlay(name,material,x0,y0,rx,ry,lift,layer=eye) {
+    const part=surface(layer,material,48,24,(u,v)=>{
       const s=2*u-1, x=x0+rx*s, radius=ry*Math.sqrt(Math.max(0,1-s*s));
       const [top,bottom]=lids(x), a=Math.max(top,y0-radius), b=Math.min(bottom,y0+radius);
       const y=a+(b-a)*v;
@@ -58,9 +60,18 @@ function almondEye(parent,side,palette) {
     colors.push(tint.r,tint.g,tint.b);
   }
   iris.geometry.setAttribute("color",new Float32BufferAttribute(colors,3));
-  inlay("pupil",palette.ink,irisX,irisY-.5,6.7,7.9,1.01);
-  inlay("catchlight",palette.light,irisX-3.6,irisY-3.2,2.9,2.5,1.45);
-  inlay("reflected-light",palette.reflection,irisX+3.6,irisY+4.5,1.25,1.0,1.38);
+  let layer=eye;
+  if (trackEye) {
+    const joint=new Group();
+    layer=new Group();
+    const center=point(irisX,irisY,depth(irisX,irisY));
+    joint.position.copy(center);layer.position.copy(center).negate();
+    eye.add(joint);joint.add(layer);
+    trackEye(joint,2.8,1.2,(x,y)=>depth(545+x,1317-y));
+  }
+  inlay("pupil",palette.ink,irisX,irisY-.5,6.7,7.9,1.01,layer);
+  inlay("catchlight",palette.light,irisX-3.6,irisY-3.2,2.9,2.5,1.45,layer);
+  inlay("reflected-light",palette.reflection,irisX+3.6,irisY+4.5,1.25,1.0,1.38,layer);
   const lash=[],widths=[];
   for(let i=0;i<=12;i++){
     const s=i/6-1, x=cx+half*s, y=lids(x)[0];
@@ -69,9 +80,10 @@ function almondEye(parent,side,palette) {
   }
   tapered(eye,palette.lash,lash,widths,.66);
   const brow=[[26,176.2],[33,173.7],[43,172.0],[53,171.6],[61,172.8],[65,174.0]].map(([dx,y])=>{
-    const x=545+side*dx;return [x,y,front(x,y)+1.14];
+    const x=cx+side*(dx-44), browY=y+(cy-194)+(features.browShift || 0);
+    return [x,browY,depthOfFace(x,browY)+1.14];
   });
-  tapered(eye,palette.brow,brow,[.46,1.46,1.85,1.53,.94,.18],.68);
+  tapered(eye,palette.brow,brow,[.46,1.46,1.85,1.53,.94,.18].map(r=>r*features.browWeight),.68);
 }
 
 function smile(parent) {
@@ -91,6 +103,16 @@ function smile(parent) {
   },2.12);
 }
 
+export function eyePalette(browColor=0x705143,honeyColor=0xae7852) {
+  return {
+    white:finish(0xffecda,{roughness:.62}), iris:finish(0xffffff,{vertexColors:true,roughness:.54}),
+    umber:new Color(0x51362e), honey:new Color(honeyColor), ink:finish(0x382925,{roughness:.61}),
+    light:finish(0xfff3da,{emissive:0xffe9ce,emissiveIntensity:.38}),
+    reflection:finish(0xe4bb91,{emissive:0xf4d4af,emissiveIntensity:.12}),
+    lash:finish(0x503730), brow:finish(browColor)
+  };
+}
+
 export function addFace(parent,skin) {
   const material=finish(0xffffff,{vertexColors:true,roughness:.65,emissive:0xf6c4a7,emissiveIntensity:.12});
   const face=form(parent,material,faceProfile,{
@@ -104,13 +126,7 @@ export function addFace(parent,skin) {
     shade.copy(base).lerp(blush,f*pink);colors.push(shade.r,shade.g,shade.b);
   }
   face.geometry.setAttribute("color",new Float32BufferAttribute(colors,3));
-  const eyes={
-    white:finish(0xffecda,{roughness:.62}), iris:finish(0xffffff,{vertexColors:true,roughness:.54}),
-    umber:new Color(0x51362e), honey:new Color(0xae7852), ink:finish(0x382925,{roughness:.61}),
-    light:finish(0xfff3da,{emissive:0xffe9ce,emissiveIntensity:.38}),
-    reflection:finish(0xe4bb91,{emissive:0xf4d4af,emissiveIntensity:.12}),
-    lash:finish(0x503730), brow:finish(0x705143)
-  };
+  const eyes=eyePalette();
   for(const side of [-1,1]){
     oval(parent,skin,545+side*110,207,4,12.5,17,10);
     oval(parent,finish(0xe4a899),545+side*116,207,11,4.5,9,4);

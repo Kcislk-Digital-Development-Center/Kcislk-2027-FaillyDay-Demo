@@ -24,7 +24,8 @@ export function attach(parent, geometry, material) {
 // 校園全景與近拍共用輪廓、五官及材質，地圖只降低曲面分段數。
 function usesMapDetail(parent) {
   for (let node = parent; node; node = node.parent) {
-    if (node.userData.directorDetail) return node.userData.directorDetail === "map";
+    const detail = node.userData.figureDetail ?? node.userData.directorDetail;
+    if (detail) return detail === "map";
   }
   return false;
 }

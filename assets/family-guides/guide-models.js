@@ -1,13 +1,14 @@
 import {
-  BoxGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, LatheGeometry, MathUtils, Mesh, MeshStandardMaterial, QuadraticBezierCurve3, Shape, SphereGeometry, TubeGeometry, Vector2, Vector3
+  BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, QuadraticBezierCurve3, Shape, SphereGeometry, TubeGeometry, Vector3
 } from "three";
-import { addPrincipalHair } from "./principal-hair.js?v=3";
-import { addPrincipalFace } from "./principal-face.js?v=2";
+import { addPrincipalHair } from "./principal-hair.js?v=4";
+import { addPrincipalFace } from "./principal-face.js?v=3";
+import { dressPrincipal, principalColors } from "./principal-wardrobe.js";
 
 // 首頁和校園地圖共用同一套公仔幾何、衣著與隨身道具。
-export function createGuideModels() {
+export function createGuideModels({ detail = "map" } = {}) {
   const materials = new Map();
-  const sphere = new SphereGeometry(1, 16, 12);
+  const sphere = detail === "portrait" ? new SphereGeometry(1, 36, 24) : new SphereGeometry(1, 16, 12);
   const block = new BoxGeometry(1, 1, 1);
   const disk = new CylinderGeometry(1, 1, 1, 32);
   const ink = 0x523c33, cream = 0xfff7e5, paprika = 0xd84c32, skin = 0xf0b993;
@@ -80,11 +81,11 @@ export function createGuideModels() {
   }
 
   // 以左手握點作為隨身物的原點，走路、提起與示範時，提把或書脊都留在掌中。
-  function principalKeepsake(parent, elementary) {
+  function principalKeepsake(parent, elementary, complexion) {
     const grip = new Group();
     grip.position.set(1.09,1.77,.58);
     parent.add(grip);
-    oval(grip,skin,0,0,0,.19,.18,.16);
+    oval(grip,complexion,0,0,0,.15,.15,.135);
     const item = new Group();
     item.name = elementary ? "lantern" : "guidebook";
     grip.add(item);
@@ -99,91 +100,34 @@ export function createGuideModels() {
       solid(item,disk,red,0,-1.13,0,.064,.24,.064);
       oval(item,brass,0,-1.03,0,.075,.07,.075);
     } else {
-      item.rotation.set(-.16,-.18,-.10);
+      item.rotation.set(-.13,-.34,-.10);
+      item.scale.setScalar(.83);
       solid(item,block,0xffe7b6,.18,-.07,0,.67,.84,.16);
       for (const z of [-.105,.105]) solid(item,block,0x167774,.18,-.07,z,.74,.94,.05);
       solid(item,block,0x145756,-.17,-.07,0,.082,.94,.25);
       solid(item,block,0xf5bf56,.21,.025,.142,.25,.25,.024).rotation.z=Math.PI/4;
       solid(item,block,0xfdf1cd,.21,.025,.159,.115,.115,.020).rotation.z=Math.PI/4;
+      for(const y of [-.22,-.27]) solid(item,block,0xddbd79,.205,y,.141,y===-.22 ? .32 : .22,.016,.012);
       solid(item,block,0xd9523d,.40,-.54,.02,.10,.17,.04);
     }
-    oval(grip,skin,-.095,.04,.145,.105,.09,.073);
+    oval(grip,complexion,-.084,.036,.114,.084,.076,.062);
     return item;
   }
 
-  // 裙片從腰線垂到腳踝，整圈封合；步伐只帶動布料，側面也不會露出腿部模型。
-  function formalSkirt(parent) {
-    const profile=[[0,-1.125],[.96,-1.125],[.99,-1.10],[.975,-1.045],[.91,-.79],[.81,-.47],
-      [.735,-.21],[.68,-.06],[.665,0],[0,0]];
-    const geometry=new LatheGeometry(profile.map(([r,y])=>new Vector2(r,y)),48);
-    const position=geometry.attributes.position;
-    for (let i=0;i<position.count;i++) {
-      const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
-      const fold=1+.037*Math.cos(6*Math.atan2(x,z))*MathUtils.smoothstep(-y,.10,1.10);
-      position.setXYZ(i,x*fold,y,z*fold*.72);
-    }
-    geometry.computeVertexNormals();
-    const skirt=solid(parent,geometry,0x31445c,0,1.45,0);
-    skirt.name="formal-long-skirt";
-    solid(parent,disk,0x243448,0,1.45,0,.708,.10,.50);
-    return skirt;
-  }
-
   function principal(parent, elementary, trackEye) {
-    const jacket = elementary ? 0x575965 : 0x2d4059;
-    const legSpacing=elementary ? .33 : .43;
-    const legs = [-legSpacing,legSpacing].map(x => {
-      const leg = new Group();
-      leg.position.set(x,1.13,0);
-      parent.add(leg);
-      if (elementary) {
-        oval(leg,skin,0,-.76,0,.13,.22,.14);
-        oval(leg,0x2d3036,0,-.93,.10,.265,.155,.355);
-      } else {
-        oval(leg,jacket,0,-.51,0,.26,.62,.25);
-        oval(leg,ink,0,-.91,.13,.34,.19,.43);
-      }
-      return leg;
-    });
-    const skirt=elementary ? formalSkirt(parent) : null;
-    oval(parent,jacket,0,elementary ? 1.80 : 1.5,0,elementary ? .84 : .91,elementary ? .64 : .93,.5);
-    const rightArm = new Group();
-    parent.add(rightArm);
-    oval(rightArm,jacket,-.88,1.73,.06,.29,.54,.26).rotation.z=-.29;
-    oval(rightArm,skin,-1.02,1.34,.135,.18,.20,.16);
-    const leftArm = new Group();
-    parent.add(leftArm);
-    oval(leftArm,jacket,.87,1.78,.06,.31,.46,.28).rotation.z=.32;
-    oval(leftArm,jacket,1.03,1.67,.33,.22,.22,.33).rotation.x=-.22;
-    const keepsake = principalKeepsake(leftArm, elementary);
-    // 繞領口點頭，讓臉、髮型與眼鏡一起動，腳掌仍能踩在原地。
+    parent.userData.figureDetail = detail;
+    const rig = dressPrincipal({solid, oval, stroke, block, disk}, parent, elementary);
+    const style = elementary ? principalColors.elementary : principalColors.secondary;
+    const keepsake = principalKeepsake(rig.leftArm, elementary, style.skin);
     const head = new Group(), headParts = new Group();
     head.name = "guide-head";
     head.position.y = 2.26;
-    headParts.position.y = -head.position.y;
+    headParts.position.y = .058 - head.position.y;
     parent.add(head);
     head.add(headParts);
-    addPrincipalFace(headParts, elementary, trackEye, { oval, stroke, mouthAt, skin, ink, cream });
-    addPrincipalHair(headParts,elementary);
-    if (elementary) {
-      plate(parent,cream,[[-.36,2.12],[.35,2.12],[0,1.74]],.03,0,0,.43);
-      for (const side of [-1,1]) {
-        plate(parent,0x65707b,[[side*.43,2.15],[side*.14,2.14],[side*.02,1.73],[side*.35,1.95]],.035,0,0,.465);
-      }
-      for (const y of [1.57,1.71]) oval(parent,0xc5a16d,0,y,.48,.040,.040,.028);
-    } else {
-      for (const side of [-1,1]) {
-        const x=side*.43;
-        const rim=[[-.335,.10],[-.25,.18],[.21,.18],[.345,.085],[.286,-.135],[.14,-.19],[-.205,-.166],[-.30,-.09]]
-          .map(([dx,dy])=>new Vector3(x+dx,3.16+dy,.967-Math.abs(x+dx)*.13));
-        solid(headParts,new TubeGeometry(new CatmullRomCurve3(rim,true),36,.033,7,true),0x303437,0,0,0);
-        stroke(headParts,0x303437,[[side*.765,3.24,.86],[side*.94,3.19,.55],[side*1.01,3.13,.18]],.038);
-      }
-      stroke(headParts,0x303437,[[-.14,3.20,.925],[0,3.29,.99],[.14,3.20,.925]],.04);
-      plate(parent,cream,[[-.4,2.13],[.4,2.13],[0,1.37]],.04,0,0,.45);
-      plate(parent,0x417e8c,[[-.12,2.06],[.12,2.06],[.13,1.57],[0,1.38],[-.12,1.57]],.045,0,0,.53);
-    }
-    return { legs, rightArm, leftArm, keepsake, skirt, head };
+    addPrincipalFace(headParts, elementary, trackEye);
+    addPrincipalHair(headParts, elementary);
+    return { ...rig, keepsake, head };
   }
 
   function addFigure(parent, id, trackEye) {

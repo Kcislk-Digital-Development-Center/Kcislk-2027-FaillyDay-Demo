@@ -81,9 +81,9 @@
   };
   const W = pair => words(...pair);
 
-  function portraitSrc(id) { return imgRoot+id+".webp"+(id==="elementary" ? "?v=2" : ""); }
+  function portraitSrc(id) { return imgRoot+id+".webp"+(["elementary","secondary"].includes(id) ? "?v=4" : ""); }
   function figureSrc(id) {
-    const version = id === "elementary" || id === "secondary" ? "?v=3" : "";
+    const version = id === "elementary" || id === "secondary" ? "?v=4" : "";
     return imgRoot + "figure-" + id + ".webp" + version;
   }
   function portrait(id) {

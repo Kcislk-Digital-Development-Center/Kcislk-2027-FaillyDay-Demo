@@ -7,7 +7,7 @@ import { OrbitControls } from "./vendor/three/OrbitControls.js";
 import { campusSize, createCampus } from "./directory-campus.js?v=8";
 import { createFestivalDecorations } from "./directory-festival.js?v=6";
 import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=4";
-import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=14";
+import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=15";
 import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=4";
 import { createMapChairman } from "./assets/family-guides/map-chairman.js?v=4";
 import { createMapDirectorSun } from "./assets/family-guides/map-director-sun.js?v=2";
