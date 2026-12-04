@@ -13,7 +13,7 @@ import { createMapChairman } from "./assets/family-guides/map-chairman.js?v=3";
 import { createMapDirectorSun } from "./assets/family-guides/map-director-sun.js?v=2";
 import { createMapOrca } from "./assets/family-guides/map-orca.js?v=1";
 import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=5";
-import { attachNameplate, bindCampusPlay, placeNameplate } from "./assets/family-guides/campus-play.js?v=13";
+import { attachNameplate, bindCampusPlay, placeNameplate } from "./assets/family-guides/campus-play.js?v=14";
 import { choosePropView } from "./assets/family-guides/prop-view.js?v=2";
 import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=7";
 import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=5";
@@ -226,7 +226,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
 
   const tour=createVenueTour({scene,centers,landmarks,landingSurfaces,roofs,campusSize,redraw:redrawCharacters});
   const canAnimate=()=>festivalMotion.enabled;
-  const play=bindCampusPlay(view,{population,toys,orca,chairman,directorSun,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,
+  const play=bindCampusPlay(view,{guideActors:characters.actors,population,toys,orca,chairman,directorSun,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,
     frame(point,width,height,{ prop, helper, orcaView, chairmanView } = {}) {
       characters.endIntro();
       watchArrival=null;

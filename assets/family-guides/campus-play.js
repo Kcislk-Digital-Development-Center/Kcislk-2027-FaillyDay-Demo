@@ -52,12 +52,16 @@ export function placeNameplate(target, head, bounds, occupied) {
   }
   best ??= {left: centered, top: above, right: centered + width, bottom: above + height};
   occupied.push(best);
-  const dx = Math.round(head.x - best.left - width / 2), dy = Math.round(head.y - best.bottom);
+  const stemX = Math.round(Math.max(best.left + 5, Math.min(head.x, best.right - 5)));
+  const stemY = head.y < best.top ? best.top : best.bottom;
+  const dx = Math.round(head.x - stemX), dy = Math.round(head.y - stemY);
   if (best.left !== target.labelX || best.top !== target.labelY) {
     button.style.transform = `translate(${best.left}px, ${best.top}px)`;
-    stem.style.left = (best.left + width / 2) + "px";
-    stem.style.top = best.bottom + "px";
     target.labelX = best.left; target.labelY = best.top;
+  }
+  if (stemX !== target.stemX || stemY !== target.stemY) {
+    stem.style.left = stemX + "px"; stem.style.top = stemY + "px";
+    target.stemX = stemX; target.stemY = stemY;
   }
   if (dx !== target.lineX || dy !== target.lineY) {
     stem.style.width = Math.hypot(dx, dy) + "px";
@@ -66,7 +70,22 @@ export function placeNameplate(target, head, bounds, occupied) {
   }
 }
 
-export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,camera,words,cast,frame,redraw,canAnimate,signal}) {
+function createSpeechBubble(className) {
+  const element=document.createElement("div");
+  element.className="map-dialogue "+className;
+  element.hidden=true;
+  const badge=document.createElement("strong");
+  badge.className="map-speaker";
+  const portrait=document.createElement("img");
+  portrait.alt=""; portrait.width=24; portrait.height=24; portrait.hidden=true;
+  const name=document.createElement("span"), line=document.createElement("span");
+  line.className="map-speech-line";
+  badge.append(portrait,name);
+  element.append(badge,line);
+  return {element,portrait,name,line};
+}
+
+export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairman,directorSun,camera,words,cast,frame,redraw,canAnimate,signal}) {
   const bar=document.createElement("div");
   bar.className="campus-play";bar.hidden=true;
   bar.setAttribute("role","group");bar.setAttribute("aria-label",words("校園互動","Campus play"));
@@ -101,13 +120,20 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
   view.append(status);
   view.closest(".directory-map-canvas").querySelector("[data-campus-shortcuts]").append(bar);
 
-  const cloud=document.createElement("div");
-  cloud.className="campus-speech";cloud.hidden=true;
+  const dialogue=createSpeechBubble("campus-speech");
+  const cloud=dialogue.element;
   cloud.setAttribute("aria-hidden","true");
-  const speaker=document.createElement("strong"),text=document.createElement("span");
-  const portrait=document.createElement("img");
-  portrait.alt="";portrait.width=44;portrait.height=44;portrait.hidden=true;
-  cloud.append(portrait,speaker,text);view.append(cloud);
+  view.append(cloud);
+  function setSpeech(bubble,id,name,line,studentId) {
+    if (bubble.element.dataset.voice!==id) {
+      bubble.element.dataset.voice=id;
+      const src=studentId ? "assets/students/"+studentId+".webp" : cast[id] ? window.FamilyDayGuides.figureSrc(id) : "";
+      bubble.portrait.hidden=!src;
+      if (src) bubble.portrait.src=src;
+    }
+    if (bubble.name.textContent!==name) bubble.name.textContent=name;
+    if (bubble.line.textContent!==line) bubble.line.textContent=line;
+  }
   const projected=new Vector3();
   const hosts=population.helpers.filter(helper=>!helper.design);
   const students=[...population.students,...population.helpers.filter(helper=>helper.design)];
@@ -119,21 +145,32 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
     button.setAttribute("aria-label",words("向 "+student.design.name+" 打招呼","Say hi to "+student.design.name));
     button.addEventListener("click",()=>student.station ? meetHelper(student.id) : greetStudent(student.id),{signal});
     const stem = attachNameplate(view, button);
-    return {student,button,stem,x:0,y:0};
+    return {id:student.id,student,button,stem,x:0,y:0};
   });
   const name = words(...chairmanLabel), directorName = words(...directorLabel);
   const greeterTargets = [
-    {key:"chairman", label:name, root:chairman.group, height:6.65, faceHeight:4.85, greet:meetChairman},
-    {key:"directorSun", label:directorName, root:directorSun.root, height:directorSun.headHeight,
+    {id:"chairman", label:name, root:chairman.group, height:6.65, faceHeight:4.85, greet:meetChairman},
+    {id:"director-sun", label:directorName, root:directorSun.root, height:directorSun.headHeight,
       faceHeight:directorSun.headHeight*.75, greet:meetDirectorSun}
   ].map(person=>{
     const button=document.createElement("button");
     button.type="button";button.className="map-nameplate";button.hidden=true;
-    button.dataset[person.key]="";button.textContent=person.label;
+    button.setAttribute("data-"+person.id,"");button.textContent=person.label;
     button.addEventListener("click",person.greet,{signal});
     return {...person,button,stem:attachNameplate(view,button)};
   });
 
+  const nameplates=new Map([...guideActors,...targets,...greeterTargets].map(target=>[target.id,target]));
+  const visibleVoices=new Set();
+  // 只有地圖上看得到的發言才標亮；同時收到紅包的角色各自保留自己的名牌。
+  function updateSpeakingLabels() {
+    for (const [id,{button,stem}] of nameplates) {
+      const speaking=visibleVoices.has(id);
+      if (speaking===button.hasAttribute("data-voice")) continue;
+      if (speaking) { button.dataset.voice=id; stem.dataset.voice=id; }
+      else { delete button.dataset.voice; delete stem.dataset.voice; }
+    }
+  }
   const replies=new Map();
   function forgetReply(person) {
     const reply=replies.get(person);
@@ -144,10 +181,11 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
   function onEnvelope({person,visitor,animated}) {
     forgetReply(person);
     const who=visitor ? words("你","You") : person.design?.name || words(...(cast[person.id]?.name || person.spec.name));
-    const bubble=document.createElement("span");
-    bubble.className="map-nameplate gift-reply";
-    bubble.textContent=who+" · "+thanks;bubble.hidden=true;
+    const greeting=createSpeechBubble("gift-reply");
+    setSpeech(greeting,person.id,who,thanks,person.design ? person.id : null);
+    const bubble=greeting.element;
     const reply={button:bubble,stem:attachNameplate(view,bubble),ready:false};
+    reply.stem.dataset.voice=person.id;
     replies.set(person,reply);
     reply.start=setTimeout(()=>{
       reply.ready=true;
@@ -155,7 +193,7 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
       const rect=view.getBoundingClientRect();
       const onScreen=position(person.root,person.headHeight||5.9,rect,0);
       if(onScreen && !document.hidden && rect.bottom>0 && rect.top<innerHeight) {
-        status.textContent=bubble.textContent;
+        status.textContent=who+" · "+thanks;
         if(readAloud && !synth.speaking) {
           const line=new SpeechSynthesisUtterance(thanks);
           line.lang=words("zh-TW","en-US");synth.speak(line);
@@ -172,6 +210,7 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
     chairman.leaveVisitor();
     manual=null;last=null;focused=null;following=false;
     cloud.hidden=true;status.textContent="";
+    visibleVoices.clear();updateSpeakingLabels();
   }
   function say(root,height,name,lines,kind,studentId) {
     clearTimeout(timer);
@@ -305,13 +344,18 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
       if(face) obstacles.push({left:face.x-1.55*unit,right:face.x+1.55*unit,top:face.y-1.5*unit,bottom:face.y+1.5*unit});
     }
     projectTargets(bounds,obstacles);
-    let showingReply=false;
+    visibleVoices.clear();
     for (const [person,reply] of replies) {
       if(!reply.ready)continue;
       const head=position(person.root,person.headHeight || 6.4,bounds,0);
       placeNameplate(reply,head,bounds,obstacles);
-      if(head)showingReply=true;
+      if(head)visibleVoices.add(person.id);
     }
+    const voice=projectSpeech(bounds,tools,obstacles);
+    if(voice) visibleVoices.add(voice);
+    updateSpeakingLabels();
+  }
+  function projectSpeech(bounds,tools,obstacles) {
     let speech=manual;
     const recipient=chairman.recipient;
     if (!speech && recipient && !replies.get(recipient)?.ready && position(chairman.group,6.65,bounds)) {
@@ -322,7 +366,7 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
     if (manual?.helper && manual.helper.workAge!==null) speech=demoSpeech(manual.helper);
     if (!speech && focused?.station && !focused.orcaRide && focused.workAge!==null && canAnimate()) speech=demoSpeech(focused);
     let point=speech && (position(speech.root,speech.height,bounds) || position(speech.root,speech.height*.66,bounds));
-    if(!speech && !showingReply && canAnimate()) {
+    if(!speech && !visibleVoices.size && canAnimate()) {
       const nearby=population.students.map(s=>s.exchange).filter(Boolean);
       const exchanges=[...new Set([focused?.exchange,last,...nearby])];
       for(const e of exchanges) {
@@ -338,16 +382,15 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
       }
     }
     if(!point || !speech || !view.isConnected) {cloud.hidden=true;return;}
-    const line=words(...speech.lines);
-    if(text.textContent!==line) text.textContent=line;
-    if(speaker.textContent!==speech.name) speaker.textContent=speech.name;
-    portrait.hidden=!speech.studentId;
-    if (speech.studentId && portrait.dataset.student!==speech.studentId) {
-      portrait.dataset.student=speech.studentId;
-      portrait.src="assets/students/"+speech.studentId+".webp";
-    }
+    const voice=speech.studentId || speech.root.userData.helperId || speech.kind;
+    setSpeech(dialogue,voice,speech.name,words(...speech.lines),speech.studentId);
     cloud.dataset.speaker=speech.kind;cloud.hidden=false;
     const w=cloud.offsetWidth,h=cloud.offsetHeight;
+    // 泡泡指向排好的名牌，名牌的引線再指回人物。
+    const label=nameplates.get(voice);
+    const anchor=label && !label.button.hidden
+      ? {x:label.labelX+label.button.offsetWidth/2,top:label.labelY,bottom:label.labelY+label.button.offsetHeight}
+      : {x:point.x,top:point.y,bottom:point.y};
     const reserve=obstacles.slice();
     if(speech.partner) {
       const p=position(speech.partner,speech.partnerHeight,bounds);
@@ -357,11 +400,11 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
       }
     }
     const clampLeft=value=>Math.max(4,Math.min(value,bounds.width-w-4));
-    const candidates=[point.x-w/2,point.x-w+14,point.x-14].map(clampLeft);
+    const candidates=[anchor.x-w/2,anchor.x-w+14,anchor.x-14].map(clampLeft);
     let x,top,below;
     // 先在頭頂往左右讓位，避開另一位說話者的臉以及地圖工具列。
     for(const flip of [false,true]) {
-      const y=flip ? point.y+12 : point.y-h-9;
+      const y=flip ? anchor.bottom+12 : anchor.top-h-9;
       if(y<3 || y+h>bounds.height-3) continue;
       x=candidates.find(left=>!reserve.some(b=>left<b.right && left+w>b.left && y<b.bottom && y+h>b.top));
       if(x!==undefined) {top=y;below=flip;break;}
@@ -370,21 +413,22 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
       // 主動點到的人一定要能聽到回應。邊緣空間不足時，對話可暫時蓋過場名，優先避開操作鈕。
       let best=Infinity;
       for (const flip of [false,true]) {
-        const y=Math.max(3,Math.min(flip ? point.y+12 : point.y-h-9,bounds.height-h-3));
+        const y=Math.max(3,Math.min(flip ? anchor.bottom+12 : anchor.top-h-9,bounds.height-h-3));
         for (const left of candidates) {
           const overlap=tools.reduce((sum,b)=>sum+
             Math.max(0,Math.min(left+w,b.right)-Math.max(left,b.left))*
             Math.max(0,Math.min(y+h,b.bottom)-Math.max(y,b.top)),0);
           const faceUnder=left<point.x+5 && left+w>point.x-5 && y<point.y+15 && y+h>point.y;
-          const score=overlap*10+(faceUnder ? 300 : 0)+Math.abs(left+w/2-point.x)*.05;
+          const score=overlap*10+(faceUnder ? 300 : 0)+Math.abs(left+w/2-anchor.x)*.05;
           if (score<best) { best=score;x=left;top=y;below=flip; }
         }
       }
     }
     if(top===undefined) {cloud.hidden=true;return;}
     cloud.dataset.below=String(below);
-    cloud.style.setProperty("--tail",Math.round(Math.max(10,Math.min(w-12,point.x-x)))+"px");
+    cloud.style.setProperty("--tail",Math.round(Math.max(10,Math.min(w-12,anchor.x-x)))+"px");
     cloud.style.transform="translate("+Math.round(x)+"px,"+Math.round(top)+"px)";
+    return voice;
   }
   function setVisible(value) {
     bar.hidden=!value;
