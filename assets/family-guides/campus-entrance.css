@@ -6,7 +6,7 @@
 .portal-replay:hover,.entry-toolbar button:hover { text-decoration:underline; }
 [data-festival-playing="false"] .portal-replay { display:none; }
 #campus-entrance {
-  --travel:0; --gate-slide:0%; --stride-easing:cubic-bezier(.32,.05,.24,1);
+  --travel:0; --stride-easing:cubic-bezier(.32,.05,.24,1);
   position:fixed; z-index:8; inset:0; display:grid; align-content:safe center; justify-items:center;
   padding:84px 10px max(14px,env(safe-area-inset-bottom)); overflow:auto; overscroll-behavior:contain;
   background:var(--print-cream,#fcf6e8);
@@ -46,6 +46,7 @@ body[data-campus-open] .guide-walk { visibility:hidden; }
 .campus-window { position:absolute; inset:0; container-type:size; overflow:hidden; background:#99cfca; }
 .campus-camera { position:absolute; inset:0; transform-origin:53% 83%; }
 .campus-world {
+  --gate-left:35%; --gate-right:71.2%;
   --campus-art:url("campus-exterior.webp"); position:absolute; top:50%; left:50%; width:100%; height:100%;
   transform-origin:53% 83%; transform:translate(-50%,-50%) scale(calc(1 + .32 * var(--travel))); pointer-events:none;
   transition:transform var(--stride-duration) var(--stride-easing);
@@ -65,25 +66,30 @@ body[data-campus-open] .guide-walk { visibility:hidden; }
 .campus-distance { --growth:.04; clip-path:polygon(29% 0,92% 0,92% 15%,84% 18%,61% 23%,54% 23%,52% 15.2%,48% 16%,45.3% 12.4%,30% 20.5%,24% 23%,15.8% 29%,13% 28%,12% 25%,15% 20%,21% 16%,29% 12%); }
 .campus-school { --growth:.11; clip-path:polygon(11.65% 33%,14% 31.2%,13.8% 29.5%,45.5% 12.3%,48% 17.1%,52.4% 15.3%,55.4% 24.2%,87.2% 15%,87.3% 19.2%,88.4% 19.3%,88.1% 27.4%,88.7% 27.6%,89% 45%,100% 50%,100% 100%,0 100%,0 48%,11.4% 47%); }
 .campus-paving { --drift-y:2.4%; --growth:.17; clip-path:polygon(0 90%,100% 90%,100% 100%,0 100%); }
-.campus-door {
-  transform-origin:35% 87%; transform:translateX(var(--gate-slide)) scale(calc(1 + .09 * var(--travel)));
-  background:none;
+/* 門片和左門柱共用透視位移，滑過門柱的欄杆與滾輪會一起被遮住。 */
+.campus-sign,.campus-door { --drift-x:-7%; --growth:.18; }
+.campus-door { background:none; clip-path:inset(0 0 0 var(--gate-left)); }
+.campus-door::before,.campus-door::after {
+  content:""; position:absolute; left:var(--gate-left); width:calc(var(--gate-right) - var(--gate-left));
+  transform:translateX(calc(-100% * var(--travel)));
+  transition:transform var(--stride-duration) var(--stride-easing);
 }
-.campus-door::before,.campus-door::after { content:""; position:absolute; left:35%; width:36%; }
 .campus-door::before {
   top:77.2%; height:10.6%;
   background:linear-gradient(to bottom,#eee0bf 0 4%,#9a9c86 4% 9%,transparent 9% 89%,#c6c4ac 89% 95%,#8c8c77 95%),
     repeating-linear-gradient(to right,#929784 0 .47%,#c9c8ad .47% .82%,transparent .82% 1.66%);
 }
 .campus-door::after { top:87.05%; height:1.25%; background:radial-gradient(circle,#eae3c6 0 24%,#838777 26% 47%,transparent 50%) 0 50% / 20% 100% repeat-x; }
-.campus-sign { --drift-x:-7%; --growth:.18; clip-path:polygon(0 75.3%,8% 75.3%,8% 73.4%,13.7% 73.4%,13.7% 71.6%,31.7% 71.6%,31.7% 76.4%,33.2% 76.4%,33.2% 74.8%,35.1% 74.8%,35.1% 88.1%,0 88.6%); }
-.campus-kiosk { --drift-x:7.5%; --growth:.18; clip-path:polygon(70.7% 74.8%,72.9% 74.8%,72.9% 68.5%,72% 68.2%,72% 66.4%,78.5% 64%,91.1% 65.2%,91.1% 66.9%,89.8% 67.2%,89.8% 73.5%,91.2% 73.5%,91.2% 75.3%,100% 75.3%,100% 89%,70.7% 88%); }
+.campus-sign { clip-path:polygon(0 75.3%,8% 75.3%,8% 73.4%,13.7% 73.4%,13.7% 71.6%,31.7% 71.6%,31.7% 76.4%,33.2% 76.4%,33.2% 74.8%,35.1% 74.8%,35.1% 88.1%,0 88.6%); }
+.campus-kiosk { --drift-x:7.5%; --growth:.18; clip-path:polygon(var(--gate-right) 74.8%,72.9% 74.8%,72.9% 68.5%,72% 68.2%,72% 66.4%,78.5% 64%,91.1% 65.2%,91.1% 66.9%,89.8% 67.2%,89.8% 73.5%,91.2% 73.5%,91.2% 75.3%,100% 75.3%,100% 89%,var(--gate-right) 88%); }
 .campus-tree.tree-left { --drift-x:-9%; --drift-y:1.3%; --growth:.29; clip-path:polygon(0 0,28.4% 0,27.4% 3%,25.4% 7.6%,23.6% 7.7%,22.4% 4.3%,20.5% 9%,18% 9%,20% 13%,18.8% 16.6%,16.9% 15%,15% 20%,13.2% 17.8%,11.3% 21.1%,12.8% 25.4%,11% 27.6%,8.3% 24.1%,5.4% 27.7%,5.5% 32.8%,7.6% 35.7%,7.6% 41.9%,5.7% 44.2%,5.8% 50.7%,4.4% 50.7%,4.3% 44%,2.4% 42%,2.4% 36%,4.8% 32.5%,4.8% 27.8%,2.8% 31%,0 42%); }
 .campus-tree.tree-right { --drift-x:8%; --drift-y:1.3%; --growth:.29; clip-path:polygon(100% 8%,97.7% 9%,96% 10.5%,95.4% 13.6%,93.3% 16.3%,92.7% 20%,93.5% 23%,92% 27%,90.7% 25.7%,89.2% 29.4%,89.6% 33%,91.8% 34.8%,90.4% 37.5%,91.4% 40.5%,93.3% 36%,94% 37.5%,94% 41.5%,92.5% 44.1%,92.5% 49.1%,94% 51.4%,94% 55%,95% 55%,95% 51.5%,96.3% 48.3%,96% 43%,94.5% 41.5%,94.5% 36.5%,97.9% 40%,97.9% 46%,96.4% 48.5%,96.4% 53%,97.6% 54%,97.6% 57.8%,98.5% 57.8%,98.5% 53.8%,99.8% 51.3%,99.3% 47.3%,98.2% 46%,98.2% 40.5%,100% 43%); }
-.campus-exterior { opacity:1; transition:opacity .85s ease-in-out; }
+/* 挖開原插畫上的固定柵欄，從開場第一格起就顯示同一扇活動門。 */
+.campus-exterior {
+  clip-path:polygon(0 0,100% 0,100% 100%,var(--gate-right) 100%,var(--gate-right) 76.8%,var(--gate-left) 76.8%,var(--gate-left) 100%,0 100%);
+  opacity:1; transition:opacity .85s ease-in-out;
+}
 [data-stride] .campus-exterior { opacity:0; }
-[data-stride="3"] .campus-door { --gate-slide:-17%; }
-[data-stride="4"] .campus-door { --gate-slide:-39%; }
 .campus-footprint {
   position:absolute; display:grid; grid-template-rows:2fr 1fr; gap:8%; width:var(--sole,1%);
   aspect-ratio:.50; left:var(--x); top:var(--y); opacity:0; transform:translate(-50%,-50%) rotate(var(--angle));
