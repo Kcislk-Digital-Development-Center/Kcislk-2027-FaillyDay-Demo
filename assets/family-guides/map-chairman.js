@@ -1,5 +1,5 @@
 import { CircleGeometry, Group, MathUtils, Mesh, MeshBasicMaterial, Vector3 } from "three";
-import { createSmilingChairman } from "./chairman-model.js?v=1";
+import { createSmilingChairman } from "./chairman-model.js?v=2";
 
 import { createChairmanWalk } from "./chairman-walk.js?v=1";
 
@@ -12,6 +12,7 @@ const displaySeconds = 3.0;
 export function createMapChairman(size, roofs, landmarks) {
   const group = new Group();
   const { root, head, envelope, packetBody } = createSmilingChairman();
+  const restingPitch = head.rotation.x;
   root.scale.setScalar(1.34);
   group.position.set((.814 - .5) * size.width, .22, (.1645 - .5) * size.depth);
   group.userData.chairman = true;
@@ -60,8 +61,8 @@ export function createMapChairman(size, roofs, landmarks) {
   function update(people, camera, delta, animated) {
     const walking=animated && !deliveries.size && delta>0;
     if (walking) route.walk(delta, people);
-    root.position.y=walking ? .08*Math.abs(Math.sin(route.distance*1.85)) : 0;
-    root.rotation.z=walking ? .023*Math.sin(route.distance*1.85) : 0;
+    root.position.y=walking ? .052*Math.abs(Math.sin(route.distance*1.85)) : 0;
+    root.rotation.z=walking ? .013*Math.sin(route.distance*1.85) : 0;
     for (const person of people) {
       const p = person.root.position, center = group.position;
       const distance = Math.hypot(p.x-center.x, p.z-center.z);
@@ -96,7 +97,7 @@ export function createMapChairman(size, roofs, landmarks) {
     const target = Math.atan2(direction.x, direction.z);
     const turn = Math.atan2(Math.sin(target-root.rotation.y), Math.cos(target-root.rotation.y));
     root.rotation.y += turn * (animated ? 1-Math.exp(-delta*5) : 1);
-    head.rotation.x = -.024 + (recipient && animated ? .06*Math.sin(Math.PI*Math.min(1,deliveries.get(recipient).age/flightSeconds)) : 0);
+    head.rotation.x = restingPitch + (recipient && animated ? .05*Math.sin(Math.PI*Math.min(1,deliveries.get(recipient).age/flightSeconds)) : 0);
   }
 
   // 模型和傳遞中的紅包共用布料、印花與幾何，離開地圖時只釋放一次印花。
