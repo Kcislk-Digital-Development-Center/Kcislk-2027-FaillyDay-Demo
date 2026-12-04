@@ -73,7 +73,7 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
   const heading=document.createElement("strong");
   heading.className="campus-play-title";heading.textContent=words("校園互動","Campus play");
   bar.append(heading);
-  const chairmanLabel=["董事長","Chairman"], directorLabel=["孫總監","Director Sun"];
+  const chairmanLabel=["董事長","Chairman"], directorLabel=directorSun.label;
   const choices=[{id:"chairman",icon:"🧧",label:chairmanLabel},{id:"director-sun",icon:"👓",label:directorLabel},
     {id:"orca",icon:"🐋",label:["看虎鯨","Find the orca"]},{id:"helpers",icon:"👋",label:["看夥伴示範","Meet the hosts"]},...toyActions];
   for(const {id,icon,label} of choices) {
@@ -191,6 +191,7 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
   function followPoint(target) {
     if(!following) return false;
     if (focused===chairman) {target.copy(chairman.group.position);target.y+=2.5;return true;}
+    if (focused===directorSun) {target.copy(directorSun.root.position);target.y+=2.5;return true;}
     if (focused===orca) {
       target.copy(orca.group.position);target.y+=3;
       return true;
@@ -217,9 +218,10 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
   }
   function meetDirectorSun() {
     clear();
-    frame(directorSun.root.position,16,14);
+    focused=directorSun; following=true;
+    frame(directorSun.root.position,15,13,{prop:directorSun.collider});
     say(directorSun.root,directorSun.headHeight,directorName,
-      ["歡迎來到家庭日！一起來中庭草地走走吧。","Welcome to Family Day! Come explore the courtyard lawn together."],"director-sun");
+      ["很高興見到你。陪我逛逛校園吧！","It’s lovely to see you. Shall we take a walk around campus?"],"director-sun");
   }
   function watchOrca() {
     clear();
@@ -406,5 +408,6 @@ export function bindCampusPlay(view,{population,toys,orca,chairman,directorSun,c
     if(readAloud && synth?.speaking)synth.cancel();
     for (const {button,stem} of targets) { button.remove();stem.remove(); }
   },{once:true});
-  return {project,setVisible,playToy,meetChairman,meetDirectorSun,watchOrca,boarded,greetStudent,meetHelper,clear,followPoint,nearStudent,stopFollowing(){following=false;}};
+  return {project,setVisible,playToy,meetChairman,meetDirectorSun,watchOrca,boarded,greetStudent,meetHelper,clear,followPoint,nearStudent,
+    get greetingDirector(){return manual?.kind==="director-sun";},stopFollowing(){following=false;}};
 }

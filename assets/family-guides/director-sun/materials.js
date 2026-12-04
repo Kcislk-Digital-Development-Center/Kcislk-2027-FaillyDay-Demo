@@ -29,11 +29,11 @@ function weave(ctx, ground, thread) {
 
 function knit(ribbed = false) {
   const ctx = sheet(128);
-  weave(ctx, ribbed ? "#b87e54" : "#c88e61", "rgba(255,221,168,.35)");
+  weave(ctx, ribbed ? "#b68766" : "#cc9b78", "rgba(255,229,191,.33)");
   if (ribbed) {
     for (let x = 0; x < 128; x += 8) {
-      ctx.fillStyle = "#a97245"; ctx.fillRect(x, 0, 1.6, 128);
-      ctx.fillStyle = "#d9a46e"; ctx.fillRect(x + 3, 0, 1.5, 128);
+      ctx.fillStyle = "#a67a5a"; ctx.fillRect(x, 0, 1.6, 128);
+      ctx.fillStyle = "#dbb38e"; ctx.fillRect(x + 3, 0, 1.5, 128);
     }
   }
   return texture(ctx.canvas, ribbed ? 10 : 6, ribbed ? 1 : 4);
@@ -41,7 +41,7 @@ function knit(ribbed = false) {
 
 function embroidery() {
   const ctx = sheet(192);
-  weave(ctx, "#c58a54", "rgba(255,225,186,.34)");
+  weave(ctx, "#c59570", "rgba(255,232,204,.34)");
   ctx.lineJoin = ctx.lineCap = "round";
   for (const x of [0, 96, 192]) {
     for (const offset of [-1, 1]) {
@@ -79,7 +79,7 @@ function skirtPrint() {
     ctx.beginPath(); ctx.moveTo(x-2, y-len);
     ctx.bezierCurveTo(x-3, y-len-2, x-3, y+1, x+1, y+len);
     ctx.quadraticCurveTo(x+5, y+len+2, x+3, y+len-4); ctx.closePath();
-    ctx.fillStyle = "#55463d"; ctx.fill();
+    ctx.fillStyle = "#897564"; ctx.fill();
   }
   return texture(ctx.canvas, 7, 2.5);
 }
@@ -104,7 +104,7 @@ export function hairPaint() {
 export function wardrobeMaterials() {
   const jersey = knit(), cuffs = knit(true), lace = embroidery(), print = skirtPrint();
   return {
-    skin: finish(0xf1c5ab, { roughness: .68, emissive:0xf6c4a7, emissiveIntensity:.12 }),
+    skin: finish(0xf2c9b2, { roughness: .68, emissive:0xf6c4a7, emissiveIntensity:.12 }),
     blouse: finish(0xffffff, { map: jersey, roughness: .91 }), rib: finish(0xffffff, { map: cuffs }),
     lace: finish(0xffffff, { map: lace, alphaTest: .45, side: DoubleSide, roughness: .86 }),
     cuffLining: finish(0xb17b55,{roughness:.90,side:DoubleSide}),

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f3eb">
+  <link rel="icon" href="data:,">
+  <title>慧璟總監｜家庭日角色設計</title>
+  <style>
+    *{box-sizing:border-box} body{margin:0;background:#f6f3eb;color:#302f28;font-family:system-ui,"Microsoft JhengHei",sans-serif}
+    main{width:min(100% - 32px,780px);margin:0 auto;padding:clamp(14px,3vh,32px) 0 18px}
+    header,footer,.actions{display:flex;align-items:center;gap:14px} header,footer{justify-content:space-between}
+    header{margin-bottom:12px} h1{margin:0;font:600 clamp(23px,3vw,32px)/1.25 "Noto Serif TC","PMingLiU",serif;letter-spacing:.08em}
+    header p{margin:0 0 3px;color:#636259;font-size:12px;letter-spacing:.15em}
+    a,button{font:inherit;color:inherit} a{font-size:14px;text-underline-offset:4px}
+    .stage{position:relative;overflow:hidden;isolation:isolate;width:100%;height:clamp(320px,calc(100svh - 155px),850px);border-radius:12px;background:#c3c7b1}
+    .stage img,.stage canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+    .stage img{object-fit:contain}.stage canvas{touch-action:none;cursor:grab}.stage canvas:active{cursor:grabbing}
+    .stage canvas:focus-visible{outline:3px solid #385543;outline-offset:-5px}.stage.ready img{display:none}
+    footer{margin-top:12px;flex-wrap:wrap;gap:10px} footer p{font-size:13px;color:#5b5a50;margin:0}
+    .actions{gap:6px;flex-wrap:wrap} button{border:1px solid #bdbcae;border-radius:24px;background:transparent;min-height:38px;padding:6px 14px;cursor:pointer;font-size:14px}
+    button:hover,button:focus-visible{background:#e8eadf}button[aria-pressed="true"]{background:#324a3b;color:#fff;border-color:#324a3b}
+    [hidden]{display:none!important}
+    @media(max-width:540px){main{width:calc(100% - 24px)}.stage{height:clamp(300px,calc(100svh - 185px),730px)}footer,.actions{justify-content:center}footer p{text-align:center;width:100%}.actions{gap:4px}button{font-size:13px;padding:6px 9px}}
+  </style>
+  <script type="importmap">{"imports":{"three":"../../../vendor/three/three.module.js?v=187"}}</script>
+</head>
+<body>
+  <main>
+    <header><div><p>家庭日角色設計</p><h1>慧璟總監</h1></div><a href="director-sun.png" download="慧璟總監-Q版公仔.png">下載角色圖</a></header>
+    <section class="stage" aria-label="慧璟總監公仔預覽">
+      <img id="poster" src="director-sun.png" alt="慧璟總監的 Q 版公仔，側分短髮、細金框眼鏡與琥珀色杏眼，杏色蕾絲袖上衣別著珍珠胸針。">
+    </section>
+    <footer>
+      <p id="status" role="status">角色設計稿</p>
+      <div class="actions" hidden>
+        <button id="portrait" type="button" aria-pressed="true">半身肖像</button>
+        <button id="full" type="button" aria-pressed="false">全身正面</button>
+        <button id="detail" type="button" aria-pressed="false">近看五官</button>
+        <button id="save" type="button">儲存這個角度</button>
+      </div>
+    </footer>
+  </main>
+  <script type="module" src="./studio.js?v=2"></script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 import { DoubleSide, Group } from "three";
-import { addFace } from "./face.js";
+import { addFace } from "./face.js?v=2";
 import { hairPaint } from "./materials.js";
 import { cord, finish, form, oval, point, section, smooth, surface, turn } from "./sculpt.js";
 
@@ -59,7 +59,7 @@ function bob(parent) {
 }
 
 function spectacles(parent) {
-  const metal = finish(0x84634e, { metalness: .64, roughness: .31 });
+  const metal = finish(0xa48160, { metalness: .48, roughness: .33 });
   const ends = finish(0x46362e, { roughness: .34 });
   const pins = finish(0xd6b688, { metalness: .76, roughness: .21 });
   const glazing = finish(0xf4efdf, { transparent: true, opacity: .034, depthWrite: false, roughness: .17, side: DoubleSide });

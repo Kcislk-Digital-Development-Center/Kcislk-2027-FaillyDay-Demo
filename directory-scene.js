@@ -10,10 +10,10 @@ import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=
 import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=14";
 import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=4";
 import { createMapChairman } from "./assets/family-guides/map-chairman.js?v=3";
-import { createMapDirectorSun } from "./assets/family-guides/map-director-sun.js?v=1";
+import { createMapDirectorSun } from "./assets/family-guides/map-director-sun.js?v=2";
 import { createMapOrca } from "./assets/family-guides/map-orca.js?v=1";
 import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=5";
-import { attachNameplate, bindCampusPlay, placeNameplate } from "./assets/family-guides/campus-play.js?v=12";
+import { attachNameplate, bindCampusPlay, placeNameplate } from "./assets/family-guides/campus-play.js?v=13";
 import { choosePropView } from "./assets/family-guides/prop-view.js?v=2";
 import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=7";
 import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=5";
@@ -134,7 +134,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const population = createCampusStudents(campusSize,characters.actors,toys);
   const orca=createMapOrca(campusSize);
   const chairman=createMapChairman(campusSize,roofs,landmarks);
-  const directorSun=createMapDirectorSun(campusSize);
+  const directorSun=createMapDirectorSun(campusSize,landingSurfaces);
   const people=[...characters.actors,...population.students,...population.helpers];
   const fairground = createCampusDetails(campusSize);
   const { cast, words } = window.FamilyDayGuides;
@@ -192,7 +192,6 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   // 幫可直接點選的道具預留畫面位置，也留出花燈搖擺與籤紙升起的空間。
   const toyFootprints = Object.values(toys.sites).map(root => labelFootprint(new Box3().setFromObject(root).expandByScalar(.65)));
   toyFootprints.push(labelFootprint(orca.bounds));
-  toyFootprints.push(labelFootprint(new Box3().setFromObject(directorSun.root)));
   pickTargets.push(...[...landmarks.values()].map(({model})=>model));
   const labelRay = new Vector3(), followTarget = new Vector3();
   const sightRay = new Raycaster(undefined,undefined,.08,26);
@@ -235,6 +234,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
       let offset = overheadOffset;
       if (perspective !== "top") {
         offset = new Vector3(16,54,91);
+        if (prop===directorSun.collider) offset.set(16,37,96);
         if (chairmanView) offset.set(-64,54,85);
         if (orcaView) {
           const forward=orca.group.getWorldDirection(new Vector3());
@@ -319,6 +319,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     venueLabelBoxes=[];
     const projected = labels.map(label => ({label,model:projectModel(label)}));
     const occupied = projected.map(({model}) => model).concat(toolbarBoxes, toyFootprints.map(projectModel));
+    occupied.push(projectModel(labelFootprint(new Box3().setFromObject(directorSun.collider))));
     // 場地文字避開整條動線；行走時只更新對話提示，不需要每幀重排七個地名。
     for (const actor of characters.actors) {
       const box = projectModel(actor.footprint);
@@ -382,6 +383,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
       characters.update(camera,delta,animate);
       population.update(animate ? delta : 0);
       chairman.update(people,camera,delta,animate);
+      directorSun.update(camera,delta,animate,play.greetingDirector);
       toys.update(animate ? delta : 0,animate);
       if(delta>0 && !movingCamera && play.followPoint(followTarget)) {
         const shift=followTarget.sub(controls.target).multiplyScalar(1-Math.exp(-delta*4));

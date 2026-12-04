@@ -1,6 +1,6 @@
 import { DoubleSide, ExtrudeGeometry, Group, Shape } from "three";
-import { addHead } from "./head.js";
-import { wardrobeMaterials } from "./materials.js";
+import { addHead } from "./head.js?v=2";
+import { wardrobeMaterials } from "./materials.js?v=2";
 import { attach, cord, finish, form, oval, point, section, smooth, surface, tapered, turn } from "./sculpt.js";
 
 function roundedPlate(parent, material, w, h, radius, depth) {
@@ -112,6 +112,15 @@ function blouse(parent,m) {
     });
     cord(parent,collarStitch,points,1.15,true,80);
   }
+  // 一枚別在左襟的珍珠葉形胸針，葉面順著衣料弧度貼合。
+  const leafMetal=finish(0xc5a06c,{metalness:.52,roughness:.36,side:DoubleSide});
+  for(const [dx,dy] of [[-10,-11],[10,-17]]) {
+    surface(parent,leafMetal,12,18,(u,v)=>{
+      const vein=3.5*Math.sin(Math.PI*v), x=595+dx*v+(2*u-1)*vein;
+      return point(x,431+dy*v,59-.33*(x-595)+1.8*Math.sin(Math.PI*u)*Math.sin(Math.PI*v));
+    },{wrap:false});
+  }
+  oval(parent,finish(0xf6e5c8,{roughness:.31}),595,432,60.5,3.9,4.2,2.8);
 }
 
 function skirt(parent,m) {
@@ -162,23 +171,33 @@ function shoe(parent,m,x,base,side) {
   oval(parts,m.gold,x+side*24,base-41,16,2.5,4.2,5.8);
 }
 
-/** 建立約兩個頭身的孫總監公仔，原點在鞋底，正面朝向 +Z。 */
+// 雕件沿用同一套設計稿座標，轉動時改以髖部或裙腰為軸。
+function atPivot(parent,name,center,build) {
+  const joint=new Group(), parts=new Group();
+  joint.name=name; joint.position.copy(center); parts.position.copy(center).negate();
+  parent.add(joint); joint.add(parts); build(parts);
+}
+
+/** 建立慧璟總監的 Q 版公仔，原點在鞋底，正面朝向 +Z。 */
 export function createDirectorSun({ detail = "portrait" } = {}) {
   const figure=new Group(), body=new Group(), m=wardrobeMaterials();
   figure.name="director-sun"; figure.scale.setScalar(1/181);figure.add(body);
   figure.userData.directorDetail=detail;
   body.scale.set(.82,.47,.82);
   for(const [x,base,side] of [[496,1317,-1],[562,1317,1]]) {
-    form(body,m.skin,[[1044,x-1,29,26,-8],[1107,x-2,31,28,-9],[1144,x-1,26,23,-9],
-      [1192,x,21,18,-8],[1246,x,18,16,-8],[1274,x,20,18,-7]]);
-    shoe(body,m,x,base,side);
+    atPivot(body,side<0 ? "right-leg" : "left-leg",point(x,996,-8),parts=>{
+      form(parts,m.skin,[[1044,x-1,29,26,-8],[1107,x-2,31,28,-9],[1144,x-1,26,23,-9],
+        [1192,x,21,18,-8],[1246,x,18,16,-8],[1274,x,20,18,-7]]);
+      shoe(parts,m,x,base,side);
+    });
   }
-  skirt(body,m);
+  atPivot(body,"skirt-waist",point(533,650,0),parts=>skirt(parts,m));
   blouse(body,m);
   sleeve(body,m,false); sleeve(body,m,true);
   const neckPivot=new Group();
+  neckPivot.name="neck-pivot";
   neckPivot.position.y=body.scale.y*(1317-344);
-  neckPivot.rotation.set(.008,-.034,.032,"YXZ");
+  neckPivot.rotation.set(-.025,-.027,.022,"YXZ");
   figure.add(neckPivot);
   const head=addHead(neckPivot,m.skin);
   head.scale.set(1.23,1.12,1.08);
