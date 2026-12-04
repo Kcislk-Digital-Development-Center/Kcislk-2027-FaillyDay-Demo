@@ -32,7 +32,7 @@ export function choosePropView(prop, preferred, obstacles, guide = null, helper 
   const yaw = Math.atan2(preferred.x, preferred.z);
   const elevation = Math.atan2(preferred.y, Math.hypot(preferred.x, preferred.z));
   const candidates = [[0, 0], [-25, 0], [25, 0], [0, 14], [-45, 0], [45, 0], [-30, 18], [30, 18], [0, 28]];
-  if (helper) candidates.push([-125,0],[125,0],[-105,12],[105,12]);
+  if (helper || prop.userData.chairman) candidates.push([-125,0],[125,0],[-105,12],[105,12]);
   // 風車葉片、燈籠架都有中空處。近看時也要避開整個輪廓，不能只靠網格相交。
   const silhouettes=blockers.filter(({root})=>root!==prop && (root.userData.toyId || root.userData.stationGuide))
     .map(({box})=>box.clone().expandByScalar(.8));

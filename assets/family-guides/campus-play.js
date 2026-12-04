@@ -85,7 +85,16 @@ function createSpeechBubble(className) {
   return {element,portrait,name,line};
 }
 
-export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairman,directorSun,camera,words,cast,frame,redraw,canAnimate,signal}) {
+const chairmanWishes = [
+  { wish:["董事長，祝您新年快樂！","Happy New Year, Chairman!"],
+    answer:["謝謝你！也祝你和家人平安健康！","Thank you! I wish you and your family good health."] },
+  { wish:["董事長，恭喜發財！","Wishing you prosperity, Chairman!"],
+    answer:["謝謝！也祝你福氣滿滿，今天玩得開心！","Thank you! May good fortune follow you. Enjoy Family Day!"] },
+  { wish:["祝董事長萬事如意！","May all your wishes come true, Chairman!"],
+    answer:["好，也祝你心想事成！有空再來找我聊聊。","And may your wishes come true, too! Come say hello again."] }
+];
+
+export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairman,directorSun,camera,words,cast,frame,redraw,onOverlayChange,canAnimate,signal}) {
   const bar=document.createElement("div");
   bar.className="campus-play";bar.hidden=true;
   bar.setAttribute("role","group");bar.setAttribute("aria-label",words("校園互動","Campus play"));
@@ -107,12 +116,20 @@ export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairma
   const thanks=words("謝謝董事長！新年快樂，恭喜發財！","Thank you, Chairman! Happy New Year and best wishes for prosperity!");
   const synth=window.speechSynthesis;
   let readAloud=false;
+  function readGreeting(text,requested=false) {
+    if(!readAloud || document.hidden) return;
+    if(requested) synth.cancel();
+    else if(synth.speaking || synth.pending) return;
+    const voiceLine=new SpeechSynthesisUtterance(text);
+    voiceLine.lang=words("zh-TW","en-US");
+    synth.speak(voiceLine);
+  }
   if(synth && typeof window.SpeechSynthesisUtterance==="function") {
     const voice=document.createElement("button");
     voice.type="button";voice.textContent=words("朗讀拜年","Read greetings aloud");voice.setAttribute("aria-pressed","false");
     voice.addEventListener("click",()=>{
       readAloud=!readAloud;voice.setAttribute("aria-pressed",String(readAloud));
-      if(!readAloud && synth.speaking)synth.cancel();
+      if(!readAloud)synth.cancel();
     },{signal});
     bar.append(voice);
   }
@@ -120,6 +137,21 @@ export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairma
   status.className="campus-play-status";status.setAttribute("role","status");
   view.append(status);
   view.closest(".directory-map-canvas").querySelector("[data-campus-shortcuts]").append(bar);
+
+  const wishButton=document.createElement("button");
+  wishButton.type="button";
+  wishButton.className="button button-small chairman-wish";
+  wishButton.dataset.chairmanWish="";
+  wishButton.dataset.mapOverlay="";
+  wishButton.textContent=words("向董事長拜年","Greet the Chairman");
+  wishButton.hidden=true;
+  view.closest(".directory-map-canvas").querySelector(".directory-map-footer").append(wishButton);
+  wishButton.addEventListener("click",returnGreeting,{signal});
+  function showWish(visible) {
+    if(visible===!wishButton.hidden) return;
+    wishButton.hidden=!visible;
+    onOverlayChange();
+  }
 
   const dialogue=createSpeechBubble("campus-speech");
   const cloud=dialogue.element;
@@ -179,9 +211,13 @@ export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairma
     clearTimeout(reply.start);clearTimeout(reply.end);
     reply.button.remove();reply.stem.remove();replies.delete(person);
   }
+  function recipientName(person) {
+    return person.design?.name || words(...(person.label || cast[person.id]?.name || person.spec.name));
+  }
   function onEnvelope({person,visitor,animated}) {
     forgetReply(person);
-    const who=visitor ? words("你","You") : person.design?.name || words(...(cast[person.id]?.name || person.spec.name));
+    if(!visitor) population.receiveEnvelope(person,chairman.group.position,animated);
+    const who=visitor ? words("你","You") : recipientName(person);
     const greeting=createSpeechBubble("gift-reply");
     setSpeech(greeting,person.id,who,thanks,person.design ? person.id : null);
     const bubble=greeting.element;
@@ -190,15 +226,15 @@ export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairma
     replies.set(person,reply);
     reply.start=setTimeout(()=>{
       reply.ready=true;
-      if(visitor && manual?.kind==="chairman")manual=null;
+      if(visitor && focused===chairman) {
+        if(manual?.kind==="chairman") manual=null;
+        showWish(true);
+      }
       const rect=view.getBoundingClientRect();
       const onScreen=position(person.root,person.headHeight||5.9,rect,0);
-      if(onScreen && !document.hidden && rect.bottom>0 && rect.top<innerHeight) {
+      if(onScreen && !document.hidden && rect.bottom>0 && rect.top<innerHeight && (visitor || !manual)) {
         status.textContent=who+" · "+thanks;
-        if(readAloud && !synth.speaking) {
-          const line=new SpeechSynthesisUtterance(thanks);
-          line.lang=words("zh-TW","en-US");synth.speak(line);
-        }
+        readGreeting(thanks);
       }
       redraw();
       reply.end=setTimeout(()=>{forgetReply(person);redraw();},3200);
@@ -206,8 +242,15 @@ export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairma
   }
   chairman.group.addEventListener("envelope-given",onEnvelope);
   let focused=null,manual=null,last=null,helperIndex=-1,timer=0,following=false;
+  let currentGuest=null, wishIndex=0, wishTimer=0;
   function clear() {
     clearTimeout(timer);
+    clearTimeout(wishTimer);
+    wishTimer=0;
+    wishButton.removeAttribute("aria-disabled");
+    showWish(false);
+    if(currentGuest) forgetReply(currentGuest);
+    currentGuest=null;
     chairman.leaveVisitor();
     manual=null;last=null;focused=null;following=false;
     cloud.hidden=true;status.textContent="";
@@ -241,20 +284,40 @@ export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairma
     target.y+=2.5;
     return true;
   }
-  function meetChairman() {
-    const alreadyGreeted = focused === chairman;
-    if (!alreadyGreeted) {
-      clear();
-      focused = chairman;
-    }
+  function followChairman() {
     if (!following) {
-      frame(chairman.group.position, 22, 19,{chairmanView:true});
+      frame(chairman.group.position,22,19,{prop:chairman.group,chairmanView:true});
       following=true;
     }
-    if (!alreadyGreeted) chairman.greetVisitor(camera, canAnimate());
-    say(chairman.group, chairmanHeight, name, alreadyGreeted
-      ? ["新年快樂！紅包收好囉！","Happy New Year! Enjoy your red envelope!"]
-      : ["這個紅包送給你，祝你新年快樂！","A red envelope for you. Happy New Year!"], "chairman");
+  }
+  function meetChairman() {
+    if(focused===chairman) {
+      followChairman();
+      if(!wishButton.hidden) returnGreeting();
+      return;
+    }
+    clear();
+    focused=chairman;
+    followChairman();
+    currentGuest=chairman.greetVisitor(camera,canAnimate());
+    say(chairman.group,chairmanHeight,name,
+      ["這個紅包送給你，祝你新年快樂！","A red envelope for you. Happy New Year!"],"chairman");
+  }
+  function returnGreeting() {
+    if(focused!==chairman || !currentGuest || wishButton.hidden || wishTimer) return;
+    followChairman();
+    forgetReply(currentGuest);
+    chairman.faceVisitor(camera);
+    const exchange=chairmanWishes[wishIndex++ % chairmanWishes.length];
+    wishButton.setAttribute("aria-disabled","true");
+    say(currentGuest.root,currentGuest.headHeight,words("你","You"),exchange.wish,"visitor");
+    wishTimer=setTimeout(()=>{
+      wishTimer=0;
+      wishButton.removeAttribute("aria-disabled");
+      chairman.faceVisitor(camera);
+      say(chairman.group,chairmanHeight,name,exchange.answer,"chairman");
+      readGreeting(words(...exchange.answer),true);
+    },1850);
   }
   function meetDirectorSun() {
     clear();
@@ -360,7 +423,7 @@ export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairma
     let speech=manual;
     const recipient=chairman.recipient;
     if (!speech && recipient && !replies.get(recipient)?.ready && position(chairman.group,chairmanHeight,bounds)) {
-      const personName=recipient.design?.name || words(...(cast[recipient.id]?.name || recipient.spec.name));
+      const personName=recipientName(recipient);
       speech={root:chairman.group,height:chairmanHeight,name,kind:"chairman",partner:recipient.root,partnerHeight:3.6,
         lines:[personName+"，這個紅包送給你！", "Happy New Year, "+personName+"! This red envelope is for you!"]};
     }
@@ -446,7 +509,7 @@ export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairma
     return closest;
   }
   signal.addEventListener("abort",()=>{
-    clear();bar.remove();cloud.remove();status.remove();
+    clear();bar.remove();cloud.remove();status.remove();wishButton.remove();
     for (const {button,stem} of greeterTargets) {button.remove();stem.remove();}
     chairman.group.removeEventListener("envelope-given",onEnvelope);
     for(const person of [...replies.keys()])forgetReply(person);
@@ -454,5 +517,6 @@ export function bindCampusPlay(view,{guideActors=[],population,toys,orca,chairma
     for (const {button,stem} of targets) { button.remove();stem.remove(); }
   },{once:true});
   return {project,setVisible,playToy,meetChairman,meetDirectorSun,watchOrca,boarded,greetStudent,meetHelper,clear,followPoint,nearStudent,
+    get greetingChairman(){return focused===chairman && (manual?.kind==="visitor" || manual?.kind==="chairman");},
     get greetingDirector(){return manual?.kind==="director-sun";},stopFollowing(){following=false;}};
 }

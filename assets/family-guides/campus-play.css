@@ -71,3 +71,11 @@
   border:1px solid var(--surface);border-radius:50%;background:var(--voice-ink);
 }
 .campus-play button[aria-pressed="true"] {background:var(--gold-soft);border-color:var(--brown-ink);}
+.chairman-wish {
+  position:absolute;inset-inline-start:0;bottom:calc(100% + 7px);pointer-events:auto;
+  min-height:42px;padding:7px 13px;color:var(--on-color);background:var(--coral-deep);
+  border:1px solid var(--gold-text);border-radius:9px;box-shadow:0 2px 7px #40302630;
+}
+.chairman-wish:is(:hover,:focus-visible) {background:var(--brown-ink);color:var(--on-color);}
+.chairman-wish[aria-disabled="true"] {opacity:.78;cursor:default;}
+.directory-map-footer:has(.map-extras[open]) .chairman-wish {visibility:hidden;}

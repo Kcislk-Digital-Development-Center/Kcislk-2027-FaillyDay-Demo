@@ -8,13 +8,13 @@ import { campusSize, createCampus } from "./directory-campus.js?v=8";
 import { createFestivalDecorations } from "./directory-festival.js?v=6";
 import { createCampusDetails } from "./assets/family-guides/campus-details.js?v=4";
 import { createMapCharacters } from "./assets/family-guides/map-characters.js?v=15";
-import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=4";
-import { createMapChairman } from "./assets/family-guides/map-chairman.js?v=5";
-import { createMapDirectorSun } from "./assets/family-guides/map-director-sun.js?v=2";
+import { createCampusStudents } from "./assets/family-guides/campus-students.js?v=5";
+import { createMapChairman } from "./assets/family-guides/map-chairman.js?v=6";
+import { createMapDirectorSun } from "./assets/family-guides/map-director-sun.js?v=3";
 import { createMapOrca } from "./assets/family-guides/map-orca.js?v=1";
 import { createCampusToys } from "./assets/family-guides/campus-toys.js?v=5";
-import { attachNameplate, bindCampusPlay, placeNameplate } from "./assets/family-guides/campus-play.js?v=15-fortune-hat";
-import { choosePropView } from "./assets/family-guides/prop-view.js?v=2";
+import { attachNameplate, bindCampusPlay, placeNameplate } from "./assets/family-guides/campus-play.js?v=16-chairman-greetings";
+import { choosePropView } from "./assets/family-guides/prop-view.js?v=3";
 import { bindGuideDrag } from "./assets/family-guides/guide-drag.js?v=7";
 import { createVenueTour } from "./assets/family-guides/venue-tour.js?v=5";
 
@@ -136,6 +136,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
   const chairman=createMapChairman(campusSize,roofs,landmarks);
   const directorSun=createMapDirectorSun(campusSize,landingSurfaces);
   const people=[...characters.actors,...population.students,...population.helpers];
+  const chairmanGuests=[...people,directorSun];
   const fairground = createCampusDetails(campusSize);
   const { cast, words } = window.FamilyDayGuides;
   const section = view.closest(".directory-map");
@@ -226,7 +227,7 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
 
   const tour=createVenueTour({scene,centers,landmarks,landingSurfaces,roofs,campusSize,redraw:redrawCharacters});
   const canAnimate=()=>festivalMotion.enabled;
-  const play=bindCampusPlay(view,{guideActors:characters.actors,population,toys,orca,chairman,directorSun,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,
+  const play=bindCampusPlay(view,{guideActors:characters.actors,population,toys,orca,chairman,directorSun,camera,words,cast,canAnimate,signal,redraw:redrawCharacters,onOverlayChange:measureOverlays,
     frame(point,width,height,{ prop, helper, orcaView, chairmanView } = {}) {
       characters.endIntro();
       watchArrival=null;
@@ -382,8 +383,9 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
         },animate);
       characters.update(camera,delta,animate);
       population.update(animate ? delta : 0);
-      chairman.update(people,camera,delta,animate);
-      directorSun.update(camera,delta,animate,play.greetingDirector);
+      chairman.update(chairmanGuests,camera,delta,animate,play.greetingChairman);
+      const neighbor=chairman.isGreeting(directorSun) ? chairman.group.position : null;
+      directorSun.update(camera,delta,animate,play.greetingDirector,neighbor);
       toys.update(animate ? delta : 0,animate);
       if(delta>0 && !movingCamera && play.followPoint(followTarget)) {
         const shift=followTarget.sub(controls.target).multiplyScalar(1-Math.exp(-delta*4));
@@ -430,6 +432,15 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     redrawCamera();
   }
 
+  function measureOverlays() {
+    const origin=view.getBoundingClientRect();
+    toolbarBoxes=[...section.querySelectorAll("[data-map-overlay]")].map(el=>el.getBoundingClientRect())
+      .filter(r=>r.width && r.height).map(r=>({
+        left:r.left-origin.left,top:r.top-origin.top,right:r.right-origin.left,bottom:r.bottom-origin.top
+      }));
+    redrawCamera();
+  }
+
   function resize() {
     if (!visible) return;
     bounds.width = Math.max(1, view.clientWidth);
@@ -439,16 +450,11 @@ export function createDirectoryScene(view, centers, { imageFrameWidth, festivalM
     Object.assign(camera, { left: -halfHeight * aspect, right: halfHeight * aspect, top: halfHeight, bottom: -halfHeight });
     camera.updateProjectionMatrix();
     renderer.setSize(bounds.width,bounds.height,false);
-    const origin=view.getBoundingClientRect();
-    toolbarBoxes=[...section.querySelectorAll("[data-map-overlay]")].map(el=>{
-      const r=el.getBoundingClientRect();
-      return {left:r.left-origin.left,top:r.top-origin.top,right:r.right-origin.left,bottom:r.bottom-origin.top};
-    });
+    measureOverlays();
     for (const label of labels) {
       label.width = label.element.offsetWidth;
       label.height = label.element.offsetHeight;
     }
-    redrawCamera();
   }
 
   function moveCamera(target, offset, zoom, animate) {

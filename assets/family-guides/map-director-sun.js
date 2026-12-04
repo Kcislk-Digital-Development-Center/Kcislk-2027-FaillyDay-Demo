@@ -52,14 +52,17 @@ export function createMapDirectorSun(size, landingSurfaces) {
   shadow.scale.y = .68;
   shadow.position.y = .02;
   root.add(shadow, model, collider);
-  function update(camera,delta,animated,greeting) {
+  function update(camera,delta,animated,visitorGreeting,neighbor=null) {
+    const greeting=visitorGreeting || neighbor!==null;
     const walking=animated && delta>0 && !greeting;
     if (walking) {
       distance=(distance+2.65*delta)%length;
       standOnPath();
       path.getTangentAt(distance/length,heading);
-    } else if (greeting) {
+    } else if (visitorGreeting) {
       camera.getWorldDirection(heading).negate();
+    } else if (neighbor) {
+      heading.subVectors(neighbor,root.position);
     }
     if ((walking || greeting) && Math.hypot(heading.x,heading.z)>.001) {
       const difference=Math.atan2(heading.x,heading.z)-root.rotation.y;
@@ -75,7 +78,7 @@ export function createMapDirectorSun(size, landingSurfaces) {
     neck.rotation.x=rest.x+.085*Math.sin(Math.PI*Math.min(1,greetingTime/.94));
     neck.rotation.z=rest.z-.010*stride;
   }
-  return { root, label, collider, update, headHeight: bounds.max.y + .15,
+  return { id:"director-sun", root, label, collider, update, headHeight: bounds.max.y + .15,
     disposeTextures() { for (const texture of textures) texture.dispose(); }
   };
 }

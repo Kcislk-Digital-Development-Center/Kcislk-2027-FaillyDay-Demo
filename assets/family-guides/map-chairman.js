@@ -1,12 +1,13 @@
 import { CircleGeometry, Group, MathUtils, Mesh, MeshBasicMaterial, Vector3 } from "three";
 import { createSmilingChairman } from "./chairman-model.js?v=4";
 
-import { createChairmanWalk } from "./chairman-walk.js?v=1";
+import { createChairmanWalk } from "./chairman-walk.js?v=2";
 
-const reach = 4.8;
-const leave = 6.6;
+const reach = 5.8;
+const leave = 8;
+const notice = 13;
 const flightSeconds = 1.15;
-const displaySeconds = 3.0;
+const displaySeconds = 4.6; // 留到收禮者說完拜年詞。
 
 // 迎賓鑼旁的步道同時經過學生與校長。距離使用校園世界座標，樓層不同不算相遇。
 export function createMapChairman(size, roofs, landmarks) {
@@ -27,7 +28,8 @@ export function createMapChairman(size, roofs, landmarks) {
   parcels.name = "紅包發放";
   const inside = new Set(), deliveries = new Map();
   const destination = new Vector3(), facing = new Vector3();
-  let recipient = null;
+  const greetedAtDistance = new WeakMap();
+  let recipient = null, bowAge = 0;
   const guest = {id:"visitor",root:new Group(), headHeight:4.2};
 
   function give(person, animated) {
@@ -39,16 +41,25 @@ export function createMapChairman(size, roofs, landmarks) {
     parcel.scale.setScalar(2);
     parcels.add(parcel);
     deliveries.set(person, { parcel, from:envelope.getWorldPosition(new Vector3()), started:performance.now(), age:animated ? 0 : flightSeconds });
+    if(person!==guest) greetedAtDistance.set(person,route.distance);
     recipient = person;
+    bowAge = 0;
     group.dispatchEvent({type:"envelope-given",person,visitor:person===guest,animated});
   }
 
-  function greetVisitor(camera, animated) {
+  function faceVisitor(camera) {
     camera.getWorldDirection(facing).negate().setY(0).normalize();
     guest.root.position.copy(group.position).addScaledVector(facing, 3.7);
     guest.root.position.x += facing.z*2.2;
     guest.root.position.z -= facing.x*2.2;
+    bowAge = 0;
+    return guest;
+  }
+
+  function greetVisitor(camera, animated) {
+    faceVisitor(camera);
     give(guest, animated);
+    return guest;
   }
 
   function leaveVisitor() {
@@ -58,28 +69,34 @@ export function createMapChairman(size, roofs, landmarks) {
     if (recipient === guest) recipient = null;
   }
 
-  function update(people, camera, delta, animated) {
-    const walking=animated && !deliveries.size && delta>0;
-    if (walking) route.walk(delta, people);
-    root.position.y=walking ? .052*Math.abs(Math.sin(route.distance*1.85)) : 0;
-    root.rotation.z=walking ? .013*Math.sin(route.distance*1.85) : 0;
+  function update(people, camera, delta, animated, greetingVisitor=false) {
+    let nearby=null, nearestDistance=notice;
     for (const person of people) {
-      const p = person.root.position, center = group.position;
-      const distance = Math.hypot(p.x-center.x, p.z-center.z);
-      const eligible = !person.orcaRide && person.phase !== "carried" && Math.abs(p.y-center.y) < 1.5;
-      if (!eligible || distance > leave) inside.delete(person);
-      if (eligible && distance <= reach && !inside.has(person)) {
+      const p=person.root.position, center=group.position;
+      const eligible=!person.orcaRide && person.phase!=="carried" && Math.abs(p.y-center.y)<1.5;
+      const distance=Math.hypot(p.x-center.x,p.z-center.z);
+      if(!eligible || distance>leave) inside.delete(person);
+      if(!eligible || inside.has(person)) continue;
+      if(distance<=reach) {
         inside.add(person);
-        give(person, animated);
+        give(person,animated);
+      } else if(distance<nearestDistance && route.distance-(greetedAtDistance.get(person) ?? -Infinity)>16) {
+        nearby=person;
+        nearestDistance=distance;
       }
     }
+    const before=route.distance;
+    if(animated && !deliveries.size && !greetingVisitor) route.walk(delta,people,nearby,reach);
+    const step=route.distance>before ? Math.sin(route.distance*2.05) : 0;
+    root.position.y=.032*step*step;
+    root.rotation.z=.008*step;
     for (const [person, gift] of deliveries) {
       const gone = person !== guest && (!inside.has(person) || person.orcaRide);
       const seconds=(performance.now()-gift.started)/1000;
       if (Math.max(gift.age,seconds) >= displaySeconds || (!animated && gone)) {
         parcels.remove(gift.parcel);
         deliveries.delete(person);
-        if (recipient === person) recipient = null;
+        if (recipient === person) recipient = deliveries.size ? [...deliveries.keys()].at(-1) : null;
         continue;
       }
       gift.age = animated ? Math.max(gift.age + delta,seconds) : Math.max(flightSeconds, gift.age);
@@ -93,11 +110,13 @@ export function createMapChairman(size, roofs, landmarks) {
       gift.parcel.quaternion.copy(camera.quaternion);
       gift.parcel.rotateZ(.13 * Math.sin(Math.PI*t) - .10);
     }
-    const direction = recipient ? facing.subVectors(recipient.root.position, group.position) : route.heading;
+    const listener=greetingVisitor || deliveries.has(guest) ? guest : recipient;
+    const direction=listener ? facing.subVectors(listener.root.position,group.position) : route.heading;
     const target = Math.atan2(direction.x, direction.z);
     const turn = Math.atan2(Math.sin(target-root.rotation.y), Math.cos(target-root.rotation.y));
-    root.rotation.y += turn * (animated ? 1-Math.exp(-delta*5) : 1);
-    head.rotation.x = restingPitch + (recipient && animated ? .05*Math.sin(Math.PI*Math.min(1,deliveries.get(recipient).age/flightSeconds)) : 0);
+    root.rotation.y += turn * (animated ? 1-Math.exp(-delta*3.7) : 1);
+    bowAge=listener && animated ? bowAge+delta : 0;
+    head.rotation.x=restingPitch+.13*Math.sin(Math.PI*Math.min(1,bowAge/1.4));
   }
 
   // 模型和傳遞中的紅包共用布料、印花與幾何，離開地圖時只釋放一次印花。
@@ -111,7 +130,8 @@ export function createMapChairman(size, roofs, landmarks) {
     for (const texture of textures) texture.dispose();
   }
 
-  return {group, parcels, update, greetVisitor, leaveVisitor, disposeTextures,
+  return {group, parcels, update, greetVisitor, faceVisitor, leaveVisitor, disposeTextures,
+    isGreeting(person) { return deliveries.has(person); },
     get recipient() { return recipient === guest ? null : recipient; }
   };
 }

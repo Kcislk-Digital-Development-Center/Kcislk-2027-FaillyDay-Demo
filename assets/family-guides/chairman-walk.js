@@ -1,6 +1,8 @@
 import { Vector3 } from "three";
 import { insideOutline, distanceToEdge } from "./venue-tour.js?v=5";
 
+const walkingSpeed = 2; // 校園座標單位／秒，與散步中的學生相近。
+
 // 以屋簷輪廓建立可連通的校園步行網格。室內展區從最近的戶外入口迎賓。
 export function createChairmanWalk(size, roofs, landmarks, position) {
   const step = 3, columns = Math.floor(size.width/step), rows = Math.floor(size.depth/step);
@@ -41,10 +43,16 @@ export function createChairmanWalk(size, roofs, landmarks, position) {
     }
     return parents;
   }
-  const reachable=[...routesFrom(current,null).keys()];
+  const reachable=current ? [...routesFrom(current,null).keys()] : [];
   const pick=items=>items[Math.floor(Math.random()*items.length)];
   const heading=new Vector3(0,0,1);
-  let lastStop=null;
+  let tourGoal=null, lastStop=null, visiting=false, nextVisitDistance=0;
+
+  function pathBetween(start,end) {
+    const parents=routesFrom(start,end), path=[];
+    for(let n=end;n && n!==start;n=parents.get(n)) path.push(n);
+    return path.reverse();
+  }
   function plan(people) {
     if (!stops.length) {
       stops=[...landmarks.keys(),"campus","campus","people","people"];
@@ -56,16 +64,40 @@ export function createChairmanWalk(size, roofs, landmarks, position) {
       const center=landmarks.get(stop).model.position;
       const near=nearest(center,reachable), radius=Math.hypot(near.point.x-center.x,near.point.z-center.z)+6;
       end=pick(reachable.filter(({point})=>Math.hypot(point.x-center.x,point.z-center.z)<=radius));
-    } else if(stop==="people" && people.length) end=nearest(pick(people).root.position,reachable);
-    const parents=routesFrom(current,end);
-    for(let n=end;n && n!==current;n=parents.get(n)) route.push(n);
-    route.reverse();
+    } else if(stop==="people") {
+      const ground=people.filter(person=>!person.orcaRide && person.phase!=="carried" && Math.abs(person.root.position.y-position.y)<1.5);
+      if(ground.length) end=nearest(pick(ground).root.position,reachable);
+    }
+    tourGoal=end;
+    route=pathBetween(current,end);
     lastStop=stop;
   }
-  function walk(delta,people) {
-    if(!delta)return;
-    if(!route.length)plan(people);
-    let remaining=delta*6.5;
+
+  // 順路拜年時沿既有步道靠近，之後接回原目的地。兩次繞道中間須先繼續走一段校園路線。
+  function visitNearby(point, reach) {
+    if(visiting || !route.length || totalDistance<nextVisitDistance) return;
+    nextVisitDistance=totalDistance+2.5;
+    const close=cell=>cell.point.distanceToSquared(point)<=(reach-.7)**2;
+    if(route.slice(0,5).some(close)) return;
+    const anchor=route[0];
+    const toward=pathBetween(anchor,nearest(point,reachable));
+    const stop=toward.findIndex(close);
+    if(stop<0 || stop>=5) return;
+    route=[anchor,...toward.slice(0,stop+1)];
+    visiting=true;
+  }
+  function walk(delta,people,nearby=null,reach=0) {
+    if(!delta || !current)return;
+    if(!route.length) {
+      if(visiting) {
+        visiting=false;
+        nextVisitDistance=totalDistance+16;
+        route=pathBetween(current,tourGoal);
+      }
+      if(!route.length) plan(people);
+    }
+    if(nearby) visitNearby(nearby.root.position,reach);
+    let remaining=delta*walkingSpeed;
     while(remaining>0 && route.length) {
       const next=route[0], distance=position.distanceTo(next.point);
       if(distance>.001)heading.subVectors(next.point,position).normalize();
@@ -74,5 +106,5 @@ export function createChairmanWalk(size, roofs, landmarks, position) {
       if(stride>=distance) {current=route.shift();position.copy(current.point);}
     }
   }
-  return {walk,heading,get distance(){return totalDistance;},get destination(){return lastStop;}};
+  return {walk,heading,get distance(){return totalDistance;},get destination(){return visiting ? "people" : lastStop;}};
 }

@@ -228,7 +228,7 @@ export function createCampusStudents(size,guides,toys) {
             e.guide.root.position.distanceToSquared(student.root.position)>release*release) finish(student);
         } else if (student.greeting) {
           student.greeting.age+=delta;
-          if (student.greeting.age>=2.15) student.greeting=null;
+          if (student.greeting.age>=student.greeting.duration) student.greeting=null;
         } else if (!student.watching) {
           student.progress=(student.progress+delta*student.speed/student.length)%1;
           student.path.getPointAt(student.progress,student.root.position);
@@ -249,12 +249,18 @@ export function createCampusStudents(size,guides,toys) {
     }
   }
   update(0);
+  function turnToGreet(student,position,animate,duration) {
+    if (animate && !student.exchange && !student.watching && !student.orcaRide) {
+      student.greeting={age:0,duration,toward:position.clone().sub(student.root.position).setY(0).normalize()};
+    }
+  }
+  function receiveEnvelope(person,position,animate) {
+    if (students.includes(person)) turnToGreet(person,position,animate,4.5);
+  }
   function greet(student,cameraPosition,animate) {
     const lines=student.design.lines;
     const reply=student.watching?.spec.audience || lines[student.lineIndex++ % lines.length];
-    if (animate && !student.exchange && !student.watching && !student.orcaRide) {
-      student.greeting={age:0,toward:cameraPosition.clone().sub(student.root.position).setY(0).normalize()};
-    }
+    turnToGreet(student,cameraPosition,animate,2.15);
     return reply;
   }
   function leaveActivity(person) {
@@ -266,5 +272,5 @@ export function createCampusStudents(size,guides,toys) {
       person.greeting=null;
     }
   }
-  return {group,students,helpers,update,interrupt,leaveActivity,greet,inviteHelper:performers.invite};
+  return {group,students,helpers,update,interrupt,leaveActivity,greet,receiveEnvelope,inviteHelper:performers.invite};
 }
